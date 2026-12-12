@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import MouseDrawing from './components/MouseDrawing.vue'
+import DesktopSettings from './components/DesktopSettings.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { darkTheme, zhCN, NButton, NCard, NConfigProvider, NGlobalStyle, NIcon, NInput, NModal, NPagination, NPopover, NProgress, NRadioButton, NRadioGroup, NSwitch, NTag, NText } from 'naive-ui'
+import { darkTheme, zhCN, NButton, NCard, NConfigProvider, NGlobalStyle, NIcon, NInput, NModal, NPagination, NPopover, NRadioButton, NRadioGroup, NSwitch, NTag, NText } from 'naive-ui'
 import { AlertCircle, Clipboard, Check, ExternalLink, FileText, ChevronDown, InfoCircle, Mouse, Refresh } from '@vicons/tabler'
 import type { MouseAPI } from './types'
 import { vendorNames } from './types'
@@ -15,7 +17,7 @@ const workspace = createWorkspace(props.api), state = workspace.state
 const selected = computed(() => workspace.selected())
 const devices = computed(() => state.snapshot?.devices ?? [])
 const battery = computed(() => selected.value ? batteryDisplay(selected.value.battery) : null)
-const autoRefresh = ref(false)
+const autoRefresh = ref(true)
 const { dpiX, dpiY, linked, dpiDirty, rateValue, rateDirty, hasChanges: draftsPending, resetDPI, resetRate, editDPI, editRate, choosePreset } = createSettingsDraft(selected)
 const busy = computed(() => state.busy !== '')
 const noWrite = computed(() => busy.value || state.stale || selected.value?.status !== 'online')
@@ -126,12 +128,19 @@ const quietStatus = computed(() => {
   if (state.stale) return '读数待刷新'
   return state.snapshot ? updatedAt.value + ' 已更新' + (autoRefresh.value ? ' · 每 30 秒自动刷新' : '') : '等待设备'
 })
+function refresh() {
+  if (autoRefresh.value && !draftsPending.value) void workspace.scan()
+}
+watch(() => state.selectedId, id => {
+  if (id) void props.api.shell?.('monitor', undefined, id).catch(error => { state.error = String(error) })
+})
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   void workspace.scan()
-  refreshTimer = setInterval(() => { if (autoRefresh.value && !document.hidden && !draftsPending.value) void workspace.scan() }, 30_000)
+  window.addEventListener('mouse:refresh', refresh)
+  if (props.mode === 'demo') refreshTimer = setInterval(refresh, 30_000)
 })
-onBeforeUnmount(() => { clearInterval(refreshTimer); workspace.dispose() })
+onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); clearInterval(refreshTimer); workspace.dispose() })
 </script>
 
 <template>
@@ -139,7 +148,7 @@ onBeforeUnmount(() => { clearInterval(refreshTimer); workspace.dispose() })
     <NGlobalStyle/>
     <main class="app-frame" :aria-busy="busy" :data-selected-id="state.selectedId" :data-state="selected ? 'ready' : busy ? 'loading' : mode === 'unavailable' ? 'unavailable' : 'empty'">
       <header class="toolbar">
-        <div class="brand"><span class="brand-icon"><NIcon :component="Mouse" :size="19"/></span><strong>鼠标工具</strong><span class="brand-caption">MOUSE CONTROL</span></div>
+        <div class="brand"><img src="./assets/icon.png" width="34" height="34" alt=""><strong>Mouse Control</strong></div>
         <NTag v-if="mode === 'demo'" type="warning" size="small" :bordered="false" title="未连接真实鼠标，所有操作仅为界面演示">演示</NTag>
         <NPopover v-model:show="devicePicker" trigger="click" placement="bottom-start" :show-arrow="false" :width="340">
           <template #trigger>
@@ -159,18 +168,18 @@ onBeforeUnmount(() => { clearInterval(refreshTimer); workspace.dispose() })
           </div>
         </NPopover>
         <div class="toolbar-spacer"/>
-        <div class="auto-control"><NSwitch v-model:value="autoRefresh" size="small" :disabled="mode === 'unavailable'" aria-label="每 30 秒自动刷新"/><NText class="secondary-text">自动刷新</NText></div>
         <NButton size="small" :loading="state.busy === 'scan'" :disabled="busy || mode === 'unavailable'" @click="workspace.scan"><template #icon><NIcon :component="Refresh"/></template>刷新</NButton>
+        <DesktopSettings :api="api" :mode="mode" @refresh="autoRefresh = $event" @error="state.error = $event"/>
       </header>
 
       <NCard v-if="selected" class="device-summary" content-class="summary-content" content-style="padding: var(--summary-padding)" size="small" :bordered="false">
-        <div class="summary-identity"><div class="device-emblem"><NIcon :component="Mouse" :size="32"/></div><div class="identity-copy">
+        <div class="summary-identity"><div class="device-emblem"><MouseDrawing/></div><div class="identity-copy">
           <h1 :title="selected.name">{{ shortName(selected) }}</h1>
           <div class="summary-meta"><NTag size="small" :type="selected.status === 'online' && !state.stale ? 'success' : 'warning'" :bordered="false">{{ state.stale ? '待读取' : statusLabel(selected) }}</NTag><NText depth="3" class="connection-label">{{ vendorNames[selected.vendor] }} · {{ selected.connection }}</NText></div>
         </div></div>
         <div class="summary-battery">
           <div class="battery-heading"><NText depth="3" class="secondary-text">剩余电量</NText><NText class="battery-value">{{ selected.capabilities.battery && battery?.hasValue ? battery.value : '未知' }}<span v-if="selected.capabilities.battery && battery?.hasValue">{{ battery.unit }}</span></NText></div>
-          <NProgress v-if="selected.battery.percent !== null" type="line" :percentage="selected.battery.percent" :show-indicator="false" :height="4" :status="battery?.low ? 'warning' : 'default'"/>
+          <div v-if="selected.battery.percent !== null" class="meter" :class="{ low: battery?.low, charging: selected.battery.charging }" aria-hidden="true"><div :style="{ width: selected.battery.percent + '%' }"/></div>
           <NButton v-if="batteryIssue" text type="warning" size="tiny" class="single-line-button" @click="showText('电量信息', batteryIssue, true)"><span class="ellipsis">{{ batteryIssue }}</span><template #icon><NIcon :component="AlertCircle"/></template></NButton>
           <NText v-else depth="3" class="secondary-text ellipsis">{{ battery?.detail || '设备未提供电量信息' }}</NText>
         </div>

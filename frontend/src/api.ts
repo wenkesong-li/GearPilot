@@ -1,4 +1,4 @@
-import type { DiagnosticReport, MouseAPI, MouseDevice, MouseRequest, Mutation, Snapshot } from './types'
+import type { ShellCommand, Preferences, DiagnosticReport, MouseAPI, MouseDevice, MouseRequest, Mutation, Snapshot } from './types'
 interface NativeHost { events: EventTarget; submit: (request: MouseRequest) => Promise<boolean> }
 interface Pending { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
 let sequence = 0
@@ -49,7 +49,7 @@ export class NativeMouseAPI implements MouseAPI {
     if (typeof detail.error === 'string' && detail.error) pending.reject(new Error(detail.error))
     else pending.resolve(detail.result)
   }
-  private request(body: Omit<MouseRequest, 'id'> & { deviceId?: string; x?: number; y?: number; rate?: number }): Promise<unknown> {
+  private request(body: Omit<MouseRequest, 'id'> & { preferences?: Preferences; deviceId?: string; x?: number; y?: number; rate?: number }): Promise<unknown> {
     if (this.closed) return Promise.reject(new Error('鼠标连接已关闭。'))
     const id = `${Date.now().toString(36)}-${++sequence}`
     return new Promise((resolve, reject) => {
@@ -66,6 +66,9 @@ export class NativeMouseAPI implements MouseAPI {
         void Promise.resolve(this.host.submit({ ...body, id } as MouseRequest)).then(accepted => { if (!accepted) fail(new Error('本机服务未接受请求，请稍后重试。')) }, fail)
       } catch (error) { fail(error) }
     })
+  }
+  shell(action: ShellCommand, preferences?: Preferences, deviceId?: string): Promise<unknown> {
+    return this.request({ action, preferences, deviceId })
   }
   async scan(): Promise<Snapshot> {
     const value = await this.request({ action: 'scan' })

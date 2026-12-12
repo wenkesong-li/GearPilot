@@ -29,6 +29,7 @@ var (
 )
 
 type desktopWindow struct {
+	shell        desktopShell
 	hwnd         uintptr
 	view         *desktopEngine
 	boundary     *desktopBoundary
@@ -72,6 +73,18 @@ func main() {
 }
 
 func runDesktop() (resultErr error) {
+	mutex, _, e := kernel32.NewProc("CreateMutexW").Call(0, 0, uintptr(unsafe.Pointer(desktopText("Local\\MouseControl.v2"))))
+	if mutex == 0 {
+		return windowsError("创建窗口锁", e)
+	}
+	defer kernel32.NewProc("CloseHandle").Call(mutex)
+	if e == syscall.Errno(183) {
+		hwnd, _, _ := desktopUser32.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(desktopText("MouseControlWindowV2"))), 0)
+		if hwnd != 0 {
+			restoreWindow(hwnd)
+		}
+		return nil
+	}
 	dpi, err := beginDesktopDPI()
 	if err != nil {
 		return err
@@ -162,7 +175,11 @@ func runDesktop() (resultErr error) {
 		return err
 	}
 	w.view.Resize()
-	desktopUser32.NewProc("ShowWindow").Call(w.hwnd, 5)
+	w.initShell()
+	defer w.releaseShell()
+	if len(os.Args) != 2 || os.Args[1] != "--tray" || !w.shell.added {
+		desktopUser32.NewProc("ShowWindow").Call(w.hwnd, 5)
+	}
 	if err := desktopHRESULT("显示浏览器界面", desktopCOM(w.view.Controller(), 4, 1)); err != nil {
 		return err
 	}
@@ -220,6 +237,7 @@ func (w *desktopWindow) tick() {
 	select {
 	case reply := <-w.replies:
 		w.busy.Store(false)
+		w.trackResult(reply)
 		w.deliver(reply)
 	default:
 	}
@@ -231,8 +249,12 @@ func (w *desktopWindow) tick() {
 func (w *desktopWindow) createWindow() error {
 	instance, _, _ := kernel32.NewProc("GetModuleHandleW").Call(0)
 	cursor, _, _ := desktopUser32.NewProc("LoadCursorW").Call(0, 32512)
-	icon, _, _ := desktopUser32.NewProc("LoadIconW").Call(0, 32512)
-	name := desktopText("MouseControlWindow")
+	icon, _, _ := desktopUser32.NewProc("LoadIconW").Call(instance, 1)
+	if icon == 0 {
+		icon, _, _ = desktopUser32.NewProc("LoadIconW").Call(0, 32512)
+	}
+	w.shell.icon = icon
+	name := desktopText("MouseControlWindowV2")
 	class := desktopWindowClass{WndProc: syscall.NewCallback(desktopWindowProc), Instance: instance, Cursor: cursor, Icon: icon, SmallIcon: icon, Background: 6, ClassName: uintptr(unsafe.Pointer(name))}
 	class.Size = uint32(unsafe.Sizeof(class))
 	if r, _, e := desktopUser32.NewProc("RegisterClassExW").Call(uintptr(unsafe.Pointer(&class))); r == 0 {
@@ -273,6 +295,9 @@ func (w *desktopWindow) createWindow() error {
 
 func desktopWindowProc(hwnd uintptr, message uint32, wparam, lparam uintptr) uintptr {
 	w := desktopActive
+	if w != nil && w.shell.ready && w.shellEvent(message, wparam, lparam) {
+		return 0
+	}
 	switch message {
 	case 0x24: // WM_GETMINMAXINFO
 		if err := desktopSetMinimumSize(hwnd, lparam); err != nil {
@@ -344,6 +369,9 @@ func (w *desktopWindow) receive(source, raw string) {
 		if request.Token == w.token && request.ID != "" {
 			w.deliver(desktopReply{ID: request.ID, Error: err.Error()})
 		}
+		return
+	}
+	if w.shellRequest(request) {
 		return
 	}
 	// 诊断读取不访问设备，鼠标超时期间也能复制已有错误。

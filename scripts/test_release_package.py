@@ -21,7 +21,7 @@ class ReleasePackageTests(unittest.TestCase):
         self.files = {
             "go/main.go": b'package main\nconst version = "1.4.2"\n',
             "frontend/package.json": b'{"version":"1.4.2"}',
-            "dist/MouseControl.exe": b"MZ GUI fixture",
+            "dist/MouseControl-1.4.2-windows-x64.msi": b"MSI fixture",
             "dist/RazerBattery.exe": b"MZ CLI fixture",
             "dist/CLI_HELP.txt": "命令行帮助\n".encode(),
             "docs/GUI_USAGE.txt": "桌面版使用说明\n".encode(),
@@ -43,11 +43,9 @@ class ReleasePackageTests(unittest.TestCase):
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
         output = self.root / "dist" / "release"
+        msi = "MouseControl-1.4.2-windows-x64.msi"
+        self.assertEqual((output / msi).read_bytes(), self.files["dist/" + msi])
         expected = {
-            "MouseControl-1.4.2-windows-x64.zip": {
-                "MouseControl.exe": "dist/MouseControl.exe",
-                "使用说明.txt": "docs/GUI_USAGE.txt",
-            },
             "RazerBattery-1.4.2-windows-x64.zip": {
                 "RazerBattery.exe": "dist/RazerBattery.exe",
                 "CLI_HELP.txt": "dist/CLI_HELP.txt",
@@ -68,7 +66,7 @@ class ReleasePackageTests(unittest.TestCase):
         for line in checksums:
             digest, name = line.split("  ")
             self.assertEqual(digest, hashlib.sha256((output / name).read_bytes()).hexdigest())
-        self.assertEqual({p.name for p in output.iterdir()}, set(expected) | {"THIRD_PARTY_NOTICES.txt", "SHA256SUMS.txt"})
+        self.assertEqual({p.name for p in output.iterdir()}, set(expected) | {msi, "THIRD_PARTY_NOTICES.txt", "SHA256SUMS.txt"})
 
     def test_mismatched_or_unsafe_tag_does_not_create_packages(self):
         for tag in ("v1.4.3", "1.4.2", "v1.4.2/extra", "v1.4.2\nother=unsafe"):

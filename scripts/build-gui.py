@@ -22,11 +22,19 @@ def main():
         raise SystemExit("缺少前端单页或文件超过 WebView2 内存页面大小限制")
     target = root / "go" / "gui_assets" / "index.html"
     target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(html, target)
+    original = target.read_bytes()
     env = dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0", GOTOOLCHAIN="local")
     args.output = args.output.resolve()
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["go", "build", "-tags", "gui", "-trimpath", "-ldflags=-s -w -H windowsgui", "-o", str(args.output), "."], cwd=root / "go", env=env, check=True)
+    resource = root / "go" / "mouse_windows_amd64.syso"
+    try:
+        rsrc = ["rsrc"] if shutil.which("rsrc") else ["go", "run", "github.com/akavel/rsrc@v0.10.2"]
+        subprocess.run([*rsrc, "-arch", "amd64", "-ico", str(root / "installer/MouseControl.ico"), "-o", str(resource)], check=True)
+        shutil.copyfile(html, target)
+        subprocess.run(["go", "build", "-tags", "gui", "-trimpath", "-ldflags=-s -w -H windowsgui", "-o", str(args.output), "."], cwd=root / "go", env=env, check=True)
+    finally:
+        resource.unlink(missing_ok=True)
+        target.write_bytes(original)
     print(f"已生成：{args.output}（{args.output.stat().st_size:,} 字节）")
 
 

@@ -1,0 +1,65 @@
+package main
+
+import "errors"
+
+type preferences struct {
+	Startup    bool   `json:"startup"`
+	TrayNumber bool   `json:"trayNumber"`
+	Badge      bool   `json:"badge"`
+	Refresh    bool   `json:"refresh"`
+	Threshold  int    `json:"threshold"`
+	Close      string `json:"close"`
+}
+
+func defaultPreferences() preferences {
+	return preferences{TrayNumber: true, Badge: true, Refresh: true, Threshold: 20, Close: "ask"}
+}
+func (p preferences) valid() bool {
+	return (p.Close == "ask" || p.Close == "tray" || p.Close == "exit") &&
+		(p.Threshold == 0 || p.Threshold == 10 || p.Threshold == 20 || p.Threshold == 30)
+}
+func (r desktopRequest) validatePreferences() error {
+	if (r.Action == "savePreferences") != (r.Preferences != nil) || (r.Preferences != nil && !r.Preferences.valid()) {
+		return errors.New("应用设置无效")
+	}
+	return nil
+}
+
+type batteryMonitor struct {
+	selected string
+	devices  []guiDevice
+	alerted  map[string]bool
+}
+
+func (m *batteryMonitor) current() guiDevice {
+	for _, d := range m.devices {
+		if d.ID == m.selected {
+			return d
+		}
+	}
+	return guiDevice{}
+}
+func (m *batteryMonitor) update(devices []guiDevice) {
+	m.devices = devices
+	if m.selected == "" && len(devices) > 0 {
+		m.selected = devices[0].ID
+	}
+}
+func (m *batteryMonitor) shouldWarn(d guiDevice, limit int) bool {
+	b := d.Battery
+	if b.Percent == nil || d.ID == "" || d.Status != "online" {
+		return false
+	}
+	if m.alerted == nil {
+		m.alerted = make(map[string]bool)
+	}
+	if *b.Percent > limit || (b.Charging != nil && *b.Charging) || limit == 0 {
+		delete(m.alerted, d.ID)
+		return false
+	}
+	if m.alerted[d.ID] {
+		return false
+	}
+	m.alerted[d.ID] = true
+	return true
+}

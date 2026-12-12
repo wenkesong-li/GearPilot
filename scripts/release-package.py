@@ -29,12 +29,10 @@ def release_version(root, tag):
 
 def package(root, output, version):
     notices = root / "docs" / "THIRD_PARTY_NOTICES.txt"
+    msi = root / "dist" / f"MouseControl-{version}-windows-x64.msi"
+    if not msi.is_file() or not msi.stat().st_size:
+        raise ValueError(f"缺少安装包：{msi}")
     bundles = {
-        "MouseControl": {
-            "MouseControl.exe": root / "dist" / "MouseControl.exe",
-            "使用说明.txt": root / "docs" / "GUI_USAGE.txt",
-            "THIRD_PARTY_NOTICES.txt": notices,
-        },
         "RazerBattery": {
             "RazerBattery.exe": root / "dist" / "RazerBattery.exe",
             "CLI_HELP.txt": root / "dist" / "CLI_HELP.txt",
@@ -49,7 +47,8 @@ def package(root, output, version):
     if output.exists() and any(output.iterdir()):
         raise ValueError(f"输出目录非空，请使用新的空目录，避免混入旧版本：{output}")
     output.mkdir(parents=True, exist_ok=True)
-    assets = []
+    shutil.copyfile(msi, output / msi.name)
+    assets = [output / msi.name]
     for name, files in bundles.items():
         prefix = f"{name}-{version}/"
         archive = output / f"{name}-{version}-windows-x64.zip"

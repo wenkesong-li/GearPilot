@@ -25,6 +25,7 @@ const script = compileScript(descriptor, { id: 'support-test' }).content
 const javascript = new Bun.Transpiler({ loader: 'ts' }).transformSync(script)
   .replace(/import \{([^}]+)\} from "([^"]+)";/g, (_, names: string, path: string) =>
     `const {${names.replace(/\s+as\s+/g, ':')}} = await loadModule(${JSON.stringify(path)});`)
+  .replace(/import (\w+) from "[^"]+\.vue";/g, 'const $1 = {}')
   .replace('export default', 'return')
 const component = await new Function('loadModule', `return (async () => {${javascript}})()`)(
   (path: string) => import(path.startsWith('./') ? new URL('../src/' + path.slice(2), import.meta.url).href : path),

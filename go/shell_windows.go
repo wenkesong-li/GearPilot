@@ -1,0 +1,267 @@
+//go:build gui && windows
+
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
+)
+
+const (
+	trayMessage  = 0x8001
+	refreshTimer = 3
+	prefsPath    = `Software\MouseControl`
+)
+
+type desktopShell struct {
+	prefs                                       preferences
+	monitor                                     batteryMonitor
+	ready, added, exiting                       bool
+	icon, number, taskbarCreated, buttonCreated uintptr
+	taskbar                                     unsafe.Pointer
+}
+
+func readPreferences() preferences {
+	p := defaultPreferences()
+	if k, err := registry.OpenKey(registry.CURRENT_USER, prefsPath, registry.QUERY_VALUE); err == nil {
+		defer k.Close()
+		s, _, _ := k.GetStringValue("Settings")
+		if json.Unmarshal([]byte(s), &p) != nil || !p.valid() {
+			p = defaultPreferences()
+		}
+	}
+	p.Startup = false
+	if path, err := startupLink(); err == nil {
+		_, err = os.Stat(path)
+		p.Startup = err == nil
+	}
+	return p
+}
+
+func savePreferences(p preferences) error {
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, prefsPath, registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	old := readPreferences()
+	data, _ := json.Marshal(p)
+	if err = k.SetStringValue("Settings", string(data)); err != nil || old.Startup == p.Startup {
+		return err
+	}
+	if err = setStartup(p.Startup); err != nil {
+		data, _ = json.Marshal(old)
+		k.SetStringValue("Settings", string(data))
+	}
+	return err
+}
+
+func startupLink() (string, error) {
+	dir, err := windows.KnownFolderPath(windows.FOLDERID_Startup, 0)
+	return filepath.Join(dir, "Mouse Control.lnk"), err
+}
+
+func setStartup(enable bool) error {
+	path, err := startupLink()
+	if err != nil {
+		return err
+	}
+	if !enable {
+		return os.Remove(path)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return writeShortcut(path, exe)
+}
+
+// IShellLinkW 和 IPersistFile 在窗口的 STA 线程使用。
+func writeShortcut(path, exe string) error {
+	cls := guid{0x21401, 0, 0, [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46}}
+	iid := guid{0x214f9, 0, 0, [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46}}
+	persist := guid{0x10b, 0, 0, [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46}}
+	var link, file unsafe.Pointer
+	hr, _, _ := systemDLL("ole32.dll").NewProc("CoCreateInstance").Call(uintptr(unsafe.Pointer(&cls)), 0, 1, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&link)))
+	if err := desktopHRESULT("创建启动项", hr); err != nil {
+		return err
+	}
+	defer desktopCOM(link, 2)
+	if err := desktopHRESULT("设置程序路径", desktopCOM(link, 20, uintptr(unsafe.Pointer(desktopText(exe))))); err != nil {
+		return err
+	}
+	if err := desktopHRESULT("设置启动参数", desktopCOM(link, 11, uintptr(unsafe.Pointer(desktopText("--tray"))))); err != nil {
+		return err
+	}
+	if err := desktopHRESULT("获取快捷方式", desktopCOM(link, 0, uintptr(unsafe.Pointer(&persist)), uintptr(unsafe.Pointer(&file)))); err != nil {
+		return err
+	}
+	defer desktopCOM(file, 2)
+	return desktopHRESULT("保存启动项", desktopCOM(file, 6, uintptr(unsafe.Pointer(desktopText(path))), 1))
+}
+
+func restoreWindow(hwnd uintptr) {
+	if r, _, _ := desktopUser32.NewProc("IsIconic").Call(hwnd); r != 0 {
+		desktopUser32.NewProc("ShowWindow").Call(hwnd, 9)
+	} else {
+		desktopUser32.NewProc("ShowWindow").Call(hwnd, 5)
+	}
+	desktopUser32.NewProc("SetForegroundWindow").Call(hwnd)
+}
+
+func (w *desktopWindow) initShell() {
+	s := &w.shell
+	s.prefs = readPreferences()
+	s.taskbarCreated, _, _ = desktopUser32.NewProc("RegisterWindowMessageW").Call(uintptr(unsafe.Pointer(desktopText("TaskbarCreated"))))
+	s.buttonCreated, _, _ = desktopUser32.NewProc("RegisterWindowMessageW").Call(uintptr(unsafe.Pointer(desktopText("TaskbarButtonCreated"))))
+	s.ready = true
+	w.renderBattery()
+	desktopUser32.NewProc("SetTimer").Call(w.hwnd, refreshTimer, 30000, 0)
+}
+func (w *desktopWindow) releaseShell() {
+	s := &w.shell
+	s.ready = false
+	desktopUser32.NewProc("KillTimer").Call(w.hwnd, refreshTimer)
+	w.notify(2, &notifyData{})
+	if s.taskbar != nil {
+		desktopCOM(s.taskbar, 2)
+	}
+	if s.number != 0 {
+		desktopUser32.NewProc("DestroyIcon").Call(s.number)
+	}
+}
+
+func (w *desktopWindow) shellRequest(r desktopRequest) bool {
+	reply := desktopReply{ID: r.ID, Result: true}
+	s := &w.shell
+	switch r.Action {
+	case "preferences":
+		reply.Result = s.prefs
+	case "savePreferences":
+		if err := savePreferences(*r.Preferences); err != nil {
+			reply.Error = fmt.Sprintf("无法保存设置：%v", err)
+		} else {
+			s.prefs = *r.Preferences
+			w.renderBattery()
+		}
+	case "monitor":
+		s.monitor.selected = r.DeviceID
+		w.renderBattery()
+	case "hide":
+		w.hide()
+	case "exit":
+		w.exit()
+	default:
+		return false
+	}
+	w.deliver(reply)
+	return true
+}
+
+func (w *desktopWindow) trackResult(reply desktopReply) {
+	m := &w.shell.monitor
+	if reply.Error != "" {
+		m.update(nil)
+	} else {
+		switch v := reply.Result.(type) {
+		case guiSnapshot:
+			m.update(v.Devices)
+		case guiMutation:
+			for i, d := range m.devices {
+				if d.ID == v.Device.ID {
+					m.devices[i] = v.Device
+				}
+			}
+		default:
+			return
+		}
+	}
+	if w.shell.ready {
+		w.renderBattery()
+	}
+}
+
+func (w *desktopWindow) hide() {
+	if !w.shell.added {
+		w.renderBattery()
+	}
+	mode := uintptr(0)
+	if !w.shell.added {
+		mode = 6
+	}
+	desktopUser32.NewProc("ShowWindow").Call(w.hwnd, mode)
+}
+func (w *desktopWindow) exit() {
+	w.shell.exiting = true
+	desktopUser32.NewProc("PostMessageW").Call(w.hwnd, 0x10, 0, 0)
+}
+func (w *desktopWindow) shellEvent(msg uint32, wp, lp uintptr) bool {
+	s := &w.shell
+	if w.closing.Load() {
+		return false
+	}
+	switch {
+	case msg == 0x10 && !s.exiting:
+		switch s.prefs.Close {
+		case "exit":
+			return false
+		case "tray":
+			w.hide()
+		default:
+			if !w.boundary.Trusted() || w.view.Eval("window.dispatchEvent(new Event('mouse:close'))") != nil {
+				return false
+			}
+		}
+	case msg == trayMessage:
+		switch lp {
+		case 0x202:
+			restoreWindow(w.hwnd)
+		case 0x205:
+			w.trayMenu()
+		}
+	case msg == 0x113 && wp == refreshTimer:
+		if !s.added {
+			w.renderBattery()
+		}
+		if s.prefs.Refresh && !w.busy.Load() && w.boundary.Trusted() {
+			w.view.Eval("window.dispatchEvent(new Event('mouse:refresh'))")
+		}
+	case msg != 0 && uintptr(msg) == s.taskbarCreated:
+		s.added = false
+		w.renderBattery()
+		if !s.added {
+			restoreWindow(w.hwnd)
+		}
+	case msg != 0 && uintptr(msg) == s.buttonCreated:
+		w.renderBattery()
+	default:
+		return false
+	}
+	return true
+}
+func (w *desktopWindow) trayMenu() {
+	menu, _, _ := desktopUser32.NewProc("CreatePopupMenu").Call()
+	if menu == 0 {
+		return
+	}
+	defer desktopUser32.NewProc("DestroyMenu").Call(menu)
+	for i, label := range []string{"打开鼠标工具", "退出"} {
+		desktopUser32.NewProc("AppendMenuW").Call(menu, 0, uintptr(i+1), uintptr(unsafe.Pointer(desktopText(label))))
+	}
+	var pos [2]int32
+	desktopUser32.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&pos)))
+	desktopUser32.NewProc("SetForegroundWindow").Call(w.hwnd)
+	choice, _, _ := desktopUser32.NewProc("TrackPopupMenu").Call(menu, 0x102, uintptr(pos[0]), uintptr(pos[1]), 0, w.hwnd, 0)
+	desktopUser32.NewProc("PostMessageW").Call(w.hwnd, 0, 0, 0)
+	if choice == 1 {
+		restoreWindow(w.hwnd)
+	} else if choice == 2 {
+		w.exit()
+	}
+}

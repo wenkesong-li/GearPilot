@@ -84,7 +84,10 @@ jobs:
       - name: 前端测试、类型检查、字体校验与 GUI 构建
         # 内部使用 bun install --frozen-lockfile、bun test、vue-tsc 和 Vite。
         # 构建脚本同时校验字体覆盖/哈希、单 HTML 的 1,900,000 字节上限。
-        run: python scripts/build-gui.py
+        run: |
+          python scripts/build-gui.py
+          if ($LASTEXITCODE -ne 0) { throw '桌面版构建失败' }
+          python scripts/package-gui.py
 
       - name: Windows Go 测试（不连接鼠标）
         working-directory: go
@@ -105,7 +108,7 @@ jobs:
           python scripts/release-package.py package
 
       # https://github.com/actions/upload-artifact/releases/tag/v7.0.1
-      - name: 保存便携包（7 天）
+      - name: 保存安装包（7 天）
         id: artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -144,7 +147,7 @@ jobs:
         shell: bash
         run: |
           test "$RELEASE_TAG" = "v$RELEASE_VERSION"
-          test -s "MouseControl-$RELEASE_VERSION-windows-x64.zip"
+          test -s "MouseControl-$RELEASE_VERSION-windows-x64.msi"
           test -s "RazerBattery-$RELEASE_VERSION-windows-x64.zip"
           test -s THIRD_PARTY_NOTICES.txt
           sha256sum --check --strict SHA256SUMS.txt
@@ -180,6 +183,6 @@ jobs:
           if [[ "$RELEASE_VERSION" == *-* ]]; then options+=(--prerelease); fi
           gh release create "$RELEASE_TAG" \
             --verify-tag --title "$RELEASE_TAG" --generate-notes "${options[@]}" \
-            "MouseControl-$RELEASE_VERSION-windows-x64.zip" \
+            "MouseControl-$RELEASE_VERSION-windows-x64.msi" \
             "RazerBattery-$RELEASE_VERSION-windows-x64.zip" \
             SHA256SUMS.txt THIRD_PARTY_NOTICES.txt

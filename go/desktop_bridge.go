@@ -30,13 +30,14 @@ func (g *desktopNavigationGate) Allow(uri string) bool {
 }
 
 type desktopRequest struct {
-	ID       string `json:"id"`
-	Token    string `json:"token"`
-	Action   string `json:"action"`
-	DeviceID string `json:"deviceId,omitempty"`
-	X        int    `json:"x,omitempty"`
-	Y        int    `json:"y,omitempty"`
-	Rate     int    `json:"rate,omitempty"`
+	Preferences *preferences `json:"preferences,omitempty"`
+	ID          string       `json:"id"`
+	Token       string       `json:"token"`
+	Action      string       `json:"action"`
+	DeviceID    string       `json:"deviceId,omitempty"`
+	X           int          `json:"x,omitempty"`
+	Y           int          `json:"y,omitempty"`
+	Rate        int          `json:"rate,omitempty"`
 }
 type desktopReply struct {
 	ID     string `json:"id"`
@@ -72,8 +73,15 @@ func decodeDesktopRequest(raw, token string) (desktopRequest, error) {
 	if len(r.DeviceID) > 2048 {
 		return r, errors.New("设备标识过长")
 	}
+	if err := r.validatePreferences(); err != nil {
+		return r, err
+	}
 	switch r.Action {
-	case "scan", "diagnostics", "copyDiagnostics", "openIssue":
+	case "monitor":
+		if r.X != 0 || r.Y != 0 || r.Rate != 0 {
+			return r, errors.New("设备参数无效")
+		}
+	case "preferences", "savePreferences", "hide", "exit", "scan", "diagnostics", "copyDiagnostics", "openIssue":
 		if r.DeviceID != "" || r.X != 0 || r.Y != 0 || r.Rate != 0 {
 			return r, errors.New("此请求不接受设置参数")
 		}

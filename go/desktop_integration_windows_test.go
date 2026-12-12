@@ -227,6 +227,9 @@ func TestDesktopNativeVueReadOnlyIntegration(t *testing.T) {
 	if r, _, err := kernel32.NewProc("SetDefaultDllDirectories").Call(0x800); r == 0 {
 		t.Fatal(windowsError("设置系统组件搜索范围", err))
 	}
+	if err := writeShortcut(filepath.Join(t.TempDir(), "test.lnk"), os.Args[0]); err != nil {
+		t.Fatal(err)
+	}
 	var secret [32]byte
 	if _, err := rand.Read(secret[:]); err != nil {
 		t.Fatal(err)
@@ -252,7 +255,7 @@ func TestDesktopNativeVueReadOnlyIntegration(t *testing.T) {
 		if w.hwnd != 0 {
 			desktopUser32.NewProc("DestroyWindow").Call(w.hwnd)
 			instance, _, _ := kernel32.NewProc("GetModuleHandleW").Call(0)
-			desktopUser32.NewProc("UnregisterClassW").Call(uintptr(unsafe.Pointer(desktopText("MouseControlWindow"))), instance)
+			desktopUser32.NewProc("UnregisterClassW").Call(uintptr(unsafe.Pointer(desktopText("MouseControlWindowV2"))), instance)
 		}
 		// WM_DESTROY 留下的 WM_QUIT 不能污染同一测试线程的下一轮消息泵。
 		var message desktopMessage
@@ -324,6 +327,7 @@ func TestDesktopNativeVueReadOnlyIntegration(t *testing.T) {
 	var callbackErr error
 	scanIDs := make(map[string]bool)
 	readyMessages := 0
+	closePrompt := false
 	w.view = newDesktopEngine(w.hwnd, dataPath, func(source, raw string) {
 		if strings.HasPrefix(raw, "probe") {
 			if source != "about:blank" || !w.boundary.Trusted() || len(raw) > 1<<20 {
@@ -331,6 +335,8 @@ func TestDesktopNativeVueReadOnlyIntegration(t *testing.T) {
 				return
 			}
 			switch {
+			case strings.HasPrefix(raw, "probe-close:"):
+				closePrompt = true
 			case strings.HasPrefix(raw, "probe-ready:"):
 				readyMessages++
 				t.Logf("DOMContentLoaded: %s", strings.TrimPrefix(raw, "probe-ready:"))
@@ -355,6 +361,9 @@ func TestDesktopNativeVueReadOnlyIntegration(t *testing.T) {
 		request, err := decodeDesktopRequest(raw, w.token)
 		if err != nil {
 			callbackErr = err
+		} else if request.Action == "preferences" || request.Action == "monitor" {
+			w.receive(source, raw)
+			return
 		} else if request.Action != "scan" {
 			callbackErr = fmt.Errorf("只读测试拒绝意外操作：%s", request.Action)
 			return
@@ -411,6 +420,7 @@ const layout=()=>{
  return{width:innerWidth,height:innerHeight,scrollWidth:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth),scrollHeight:Math.max(document.documentElement.scrollHeight,document.body.scrollHeight),regions,overflow};
 };
 let scanReply;
+addEventListener('mouse:close',async()=>{await settled();if(document.body.innerText.includes('最小化到托盘')&&document.body.innerText.includes('退出程序'))send('probe-close:',true);});
 const capture=async size=>{
  await settled();const main=document.querySelector('main'),entry=document.querySelector('button[aria-label="查看完整错误信息"]');
  send('probe:',{size,reply:scanReply,text:document.body.innerText,title:document.title,busy:main?.getAttribute('aria-busy')??'',state:main?.dataset.state??'',selectedID:main?.dataset.selectedId??'',alerts:Array.from(document.querySelectorAll('[role=alert]')).filter(visible).map(e=>e.innerText.trim()).filter(Boolean),fullErrorEntry:!!entry&&visible(entry)&&!entry.disabled,emptyText:Array.from(main?.querySelectorAll('[role=status]:not(footer)')??[]).filter(visible).map(e=>e.innerText.trim()).join('\n'),fonts:fonts(),layout:layout()});
@@ -418,10 +428,14 @@ const capture=async size=>{
 addEventListener('DOMContentLoaded',async()=>{await settled();send('probe-ready:',{text:document.body.innerText,locationType:location.protocol,locationLength:location.href.length,readyState:document.readyState,nativeSubmit:typeof window.mouseNativeSubmit,fonts:fonts()});},{once:true});
 addEventListener('error',e=>send('probe-error:',{message:e.message,fileType:e.filename.slice(0,e.filename.indexOf(':')+1),fileLength:e.filename.length,line:e.lineno}));
 addEventListener('unhandledrejection',e=>send('probe-error:',{rejection:String(e.reason)}));
-addEventListener('mouse:response',e=>{scanReply=e.detail;void capture('default');},{once:true});
+addEventListener('mouse:response',e=>{if(!scanReply && (e.detail.result?.devices || e.detail.error)){scanReply=e.detail;void capture('default');}});
 addEventListener('mouse:test-minimum-layout',()=>{void capture('minimum');},{once:true});
 })();</script>`
-	document, err := desktopDocument(strings.Replace(desktopHTML, "<head>", "<head>"+script, 1), w.token)
+	html, err := os.ReadFile("../frontend/dist/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	document, err := desktopDocument(strings.Replace(string(html), "<head>", "<head>"+script, 1), w.token)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -458,6 +472,8 @@ addEventListener('mouse:test-minimum-layout',()=>{void capture('minimum');},{onc
 		t.Fatal(err)
 	}
 	w.view.Resize()
+	w.initShell()
+	defer w.releaseShell()
 	desktopUser32.NewProc("ShowWindow").Call(w.hwnd, 5)
 	if err := desktopHRESULT("显示 WebView2", desktopCOM(w.view.Controller(), 4, 1)); err != nil {
 		t.Fatal(err)
@@ -504,6 +520,26 @@ addEventListener('mouse:test-minimum-layout',()=>{void capture('minimum');},{onc
 	}
 	desktopIntegrationAssertFonts(t, minimumProbe.Fonts)
 	desktopIntegrationAssertLayout(t, "最小客户区", minimumProbe.Layout)
+	if !w.shell.added || w.shell.taskbar == nil {
+		t.Error("托盘或任务栏接口不可用")
+	}
+	if w.shell.monitor.current().Battery.Percent != nil && w.shell.prefs.Badge && w.shell.number == 0 {
+		t.Error("未生成电量图标")
+	}
+	w.shell.prefs.Close = "tray"
+	desktopUser32.NewProc("SendMessageW").Call(w.hwnd, 0x10, 0, 0)
+	if visible, _, _ := desktopUser32.NewProc("IsWindowVisible").Call(w.hwnd); visible != 0 || w.closing.Load() {
+		t.Fatal("未最小化到托盘")
+	}
+	desktopUser32.NewProc("SendMessageW").Call(w.hwnd, trayMessage, 1, 0x202)
+	if visible, _, _ := desktopUser32.NewProc("IsWindowVisible").Call(w.hwnd); visible == 0 {
+		t.Fatal("未从托盘恢复窗口")
+	}
+	w.shell.prefs.Close = "ask"
+	desktopUser32.NewProc("PostMessageW").Call(w.hwnd, 0x10, 0, 0)
+	if err := desktopIntegrationPump(5*time.Second, func() (bool, error) { return closePrompt, callbackErr }); err != nil {
+		t.Errorf("关闭确认未显示：%v", err)
+	}
 	t.Logf("Vue 最终正文：\n%s", probe.Text)
 	if readyMessages != 1 || len(scanIDs) != 1 || !scanIDs[probe.Reply.ID] {
 		t.Fatalf("页面加载与真实扫描回包未匹配：ready=%d scan=%d reply=%q", readyMessages, len(scanIDs), probe.Reply.ID)

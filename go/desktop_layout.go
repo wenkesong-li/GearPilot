@@ -4,7 +4,7 @@ import "fmt"
 
 const (
 	desktopDefaultWidth  = 900
-	desktopDefaultHeight = 480
+	desktopDefaultHeight = 548
 	desktopMinimumWidth  = 760
 	desktopMinimumHeight = 440
 )

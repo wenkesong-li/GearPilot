@@ -36,7 +36,17 @@ export interface MouseDevice {
 export interface Snapshot { version: string; scannedAt: string; devices: MouseDevice[] }
 export interface Mutation { message: string; changed: boolean; device: MouseDevice }
 export interface DiagnosticReport { text: string; location: string; saveError: string }
+export interface Preferences {
+  startup: boolean
+  trayNumber: boolean
+  badge: boolean
+  refresh: boolean
+  threshold: number
+  close: 'ask' | 'tray' | 'exit'
+}
+export type ShellCommand = 'preferences' | 'savePreferences' | 'monitor' | 'hide' | 'exit'
 export interface MouseAPI {
+  shell?(action: ShellCommand, preferences?: Preferences, deviceId?: string): Promise<unknown>
   scan(): Promise<Snapshot>
   setDPI(deviceId: string, x: number, y: number): Promise<Mutation>
   setRate(deviceId: string, rate: number): Promise<Mutation>
@@ -46,6 +56,7 @@ export interface MouseAPI {
   dispose?(): void
 }
 export type MouseRequest =
+  | { id: string; action: ShellCommand; preferences?: Preferences; deviceId?: string }
   | { id: string; action: 'scan' | 'diagnostics' | 'copyDiagnostics' | 'openIssue' }
   | { id: string; action: 'setDPI'; deviceId: string; x: number; y: number }
   | { id: string; action: 'setRate'; deviceId: string; rate: number }
