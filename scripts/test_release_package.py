@@ -22,6 +22,7 @@ class ReleasePackageTests(unittest.TestCase):
             "go/main.go": b'package main\nconst version = "1.4.2"\n',
             "frontend/package.json": b'{"version":"1.4.2"}',
             "dist/MouseControl-1.4.2-windows-x64.msi": b"MSI fixture",
+            "dist/MouseControl.exe": b"MZ GUI fixture",
             "dist/RazerBattery.exe": b"MZ CLI fixture",
             "dist/CLI_HELP.txt": "命令行帮助\n".encode(),
             "docs/GUI_USAGE.txt": "桌面版使用说明\n".encode(),
@@ -46,6 +47,10 @@ class ReleasePackageTests(unittest.TestCase):
         msi = "MouseControl-1.4.2-windows-x64.msi"
         self.assertEqual((output / msi).read_bytes(), self.files["dist/" + msi])
         expected = {
+            "MouseControl-1.4.2-windows-x64.zip": {
+                "MouseControl.exe": "dist/MouseControl.exe",
+                "GUI_USAGE.txt": "docs/GUI_USAGE.txt",
+            },
             "RazerBattery-1.4.2-windows-x64.zip": {
                 "RazerBattery.exe": "dist/RazerBattery.exe",
                 "CLI_HELP.txt": "dist/CLI_HELP.txt",
@@ -62,7 +67,7 @@ class ReleasePackageTests(unittest.TestCase):
         notices = output / "THIRD_PARTY_NOTICES.txt"
         self.assertEqual(notices.read_bytes(), self.files["docs/THIRD_PARTY_NOTICES.txt"])
         checksums = (output / "SHA256SUMS.txt").read_text().splitlines()
-        self.assertEqual(len(checksums), 3)
+        self.assertEqual(len(checksums), 4)
         for line in checksums:
             digest, name = line.split("  ")
             self.assertEqual(digest, hashlib.sha256((output / name).read_bytes()).hexdigest())

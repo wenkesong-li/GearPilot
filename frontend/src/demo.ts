@@ -64,7 +64,7 @@ export function createDemoAPI(stress = false): MouseAPI {
     async scan() {
       await wait()
       if (stress && scans++ > 0) throw new Error('压力预览的完整错误开始。' + '设备未响应，保留上次读数；不要重发设置，请检查连接。'.repeat(35) + '压力预览的完整错误结束')
-      return { version: '2.3.2', scannedAt: new Date().toISOString(), devices: structuredClone(devices) }
+      return { version: '3.0.0', scannedAt: new Date().toISOString(), devices: structuredClone(devices) }
     },
     async setDPI(id, x, y) { await wait(); const d = devices.find(d => d.id === id); if (!d) throw new Error('演示设备已断开'); const changed = d.dpi.x !== x || d.dpi.y !== y; remember(d); d.dpi = { x, y, error: '' }; remember(d); return { changed, message: '演示：DPI 读回确认', device: structuredClone(d) } },
     async setRate(id, rate) { await wait(); const d = devices.find(d => d.id === id); if (!d) throw new Error('演示设备已断开'); const changed = d.rate.hz !== rate; remember(d); d.rate = { hz: rate, error: '' }; remember(d); return { changed, message: '演示：回报率读回确认', device: structuredClone(d) } },

@@ -33,6 +33,11 @@ def package(root, output, version):
     if not msi.is_file() or not msi.stat().st_size:
         raise ValueError(f"缺少安装包：{msi}")
     bundles = {
+        "MouseControl": {
+            "MouseControl.exe": root / "dist" / "MouseControl.exe",
+            "GUI_USAGE.txt": root / "docs" / "GUI_USAGE.txt",
+            "THIRD_PARTY_NOTICES.txt": notices,
+        },
         "RazerBattery": {
             "RazerBattery.exe": root / "dist" / "RazerBattery.exe",
             "CLI_HELP.txt": root / "dist" / "CLI_HELP.txt",
