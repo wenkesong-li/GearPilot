@@ -153,6 +153,8 @@ func (w *desktopWindow) shellRequest(r desktopRequest) bool {
 	case "monitor":
 		s.monitor.selected = r.DeviceID
 		w.renderBattery()
+	case "minimize":
+		desktopUser32.NewProc("ShowWindow").Call(w.hwnd, 6)
 	case "hide":
 		w.hide()
 	case "exit":
@@ -211,6 +213,8 @@ func (w *desktopWindow) shellEvent(msg uint32, wp, lp uintptr) bool {
 		switch s.prefs.Close {
 		case "exit":
 			return false
+		case "minimize":
+			desktopUser32.NewProc("ShowWindow").Call(w.hwnd, 6)
 		case "tray":
 			w.hide()
 		default:

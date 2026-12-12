@@ -81,7 +81,7 @@ func decodeDesktopRequest(raw, token string) (desktopRequest, error) {
 		if r.X != 0 || r.Y != 0 || r.Rate != 0 {
 			return r, errors.New("设备参数无效")
 		}
-	case "preferences", "savePreferences", "hide", "exit", "scan", "diagnostics", "copyDiagnostics", "openIssue":
+	case "preferences", "savePreferences", "hide", "minimize", "exit", "scan", "diagnostics", "copyDiagnostics", "openIssue":
 		if r.DeviceID != "" || r.X != 0 || r.Y != 0 || r.Rate != 0 {
 			return r, errors.New("此请求不接受设置参数")
 		}

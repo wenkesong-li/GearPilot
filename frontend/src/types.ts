@@ -40,11 +40,12 @@ export interface Preferences {
   startup: boolean
   trayNumber: boolean
   badge: boolean
+  progress: boolean
   refresh: boolean
   threshold: number
-  close: 'ask' | 'tray' | 'exit'
+  close: 'minimize' | 'ask' | 'tray' | 'exit'
 }
-export type ShellCommand = 'preferences' | 'savePreferences' | 'monitor' | 'hide' | 'exit'
+export type ShellCommand = 'preferences' | 'savePreferences' | 'monitor' | 'hide' | 'minimize' | 'exit'
 export interface MouseAPI {
   shell?(action: ShellCommand, preferences?: Preferences, deviceId?: string): Promise<unknown>
   scan(): Promise<Snapshot>

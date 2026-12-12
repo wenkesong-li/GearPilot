@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const version = "2.0.0"
+const version = "2.1.0"
 
 func run() (int, bool) {
 	opts, err := parseOptions(os.Args[1:])

@@ -420,7 +420,7 @@ const layout=()=>{
  return{width:innerWidth,height:innerHeight,scrollWidth:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth),scrollHeight:Math.max(document.documentElement.scrollHeight,document.body.scrollHeight),regions,overflow};
 };
 let scanReply;
-addEventListener('mouse:close',async()=>{await settled();if(document.body.innerText.includes('最小化到托盘')&&document.body.innerText.includes('退出程序'))send('probe-close:',true);});
+addEventListener('mouse:close',async()=>{await settled();if(document.body.innerText.includes('最小化到任务栏')&&document.body.innerText.includes('最小化到托盘')&&document.body.innerText.includes('退出程序'))send('probe-close:',true);});
 const capture=async size=>{
  await settled();const main=document.querySelector('main'),entry=document.querySelector('button[aria-label="查看完整错误信息"]');
  send('probe:',{size,reply:scanReply,text:document.body.innerText,title:document.title,busy:main?.getAttribute('aria-busy')??'',state:main?.dataset.state??'',selectedID:main?.dataset.selectedId??'',alerts:Array.from(document.querySelectorAll('[role=alert]')).filter(visible).map(e=>e.innerText.trim()).filter(Boolean),fullErrorEntry:!!entry&&visible(entry)&&!entry.disabled,emptyText:Array.from(main?.querySelectorAll('[role=status]:not(footer)')??[]).filter(visible).map(e=>e.innerText.trim()).join('\n'),fonts:fonts(),layout:layout()});
@@ -526,6 +526,12 @@ addEventListener('mouse:test-minimum-layout',()=>{void capture('minimum');},{onc
 	if w.shell.monitor.current().Battery.Percent != nil && w.shell.prefs.Badge && w.shell.number == 0 {
 		t.Error("未生成电量图标")
 	}
+	w.shell.prefs.Close = "minimize"
+	desktopUser32.NewProc("SendMessageW").Call(w.hwnd, 0x10, 0, 0)
+	if minimized, _, _ := desktopUser32.NewProc("IsIconic").Call(w.hwnd); minimized == 0 || w.closing.Load() {
+		t.Fatal("未最小化到任务栏")
+	}
+	restoreWindow(w.hwnd)
 	w.shell.prefs.Close = "tray"
 	desktopUser32.NewProc("SendMessageW").Call(w.hwnd, 0x10, 0, 0)
 	if visible, _, _ := desktopUser32.NewProc("IsWindowVisible").Call(w.hwnd); visible != 0 || w.closing.Load() {

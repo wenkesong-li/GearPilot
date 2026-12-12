@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import MouseDrawing from './components/MouseDrawing.vue'
+import BrandIcon from './components/BrandIcon.vue'
 import DesktopSettings from './components/DesktopSettings.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { darkTheme, zhCN, NButton, NCard, NConfigProvider, NGlobalStyle, NIcon, NInput, NModal, NPagination, NPopover, NRadioButton, NRadioGroup, NSwitch, NTag, NText } from 'naive-ui'
-import { AlertCircle, Clipboard, Check, ExternalLink, FileText, ChevronDown, InfoCircle, Mouse, Refresh } from '@vicons/tabler'
+import { darkTheme, zhCN, NButton, NCard, NConfigProvider, NGlobalStyle, NIcon, NInput, NModal, NPagination, NRadioButton, NRadioGroup, NSwitch, NTag, NText } from 'naive-ui'
+import { AlertCircle, Clipboard, Check, ExternalLink, FileText, Adjustments, Activity, InfoCircle, Mouse, Refresh } from '@vicons/tabler'
 import type { MouseAPI } from './types'
 import { vendorNames } from './types'
 import { createWorkspace } from './workspace'
@@ -50,11 +50,7 @@ function updateY(value: string): void { dpiY.value = value; editDPI() }
 function updateLinked(value: boolean): void { linked.value = value; editDPI() }
 function updateRate(value: string | number): void { if (typeof value === 'number') { rateValue.value = value; editRate() } }
 
-const devicePicker = ref(false), devicePage = ref(1)
-const devicePageCount = computed(() => Math.max(1, Math.ceil(devices.value.length / 4)))
-const visibleDevices = computed(() => devices.value.slice((devicePage.value - 1) * 4, devicePage.value * 4))
-watch(devicePageCount, count => { devicePage.value = Math.min(devicePage.value, count) })
-function chooseDevice(id: string): void { workspace.select(id); devicePicker.value = false }
+function chooseDevice(id: string): void { workspace.select(id) }
 
 const viewerSupport = ref(false), viewerDiagnostic = ref(false), supportBusy = ref(false), supportNotice = ref(''), supportFailure = ref(false)
 let viewerSession = 0
@@ -147,33 +143,34 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); cl
   <NConfigProvider :theme="darkTheme" :theme-overrides="mouseTheme" :locale="zhCN" class="app-provider">
     <NGlobalStyle/>
     <main class="app-frame" :aria-busy="busy" :data-selected-id="state.selectedId" :data-state="selected ? 'ready' : busy ? 'loading' : mode === 'unavailable' ? 'unavailable' : 'empty'">
+      <aside class="rail">
+        <div class="brand"><img src="./assets/icon.png" width="26" height="26" alt=""><strong>Mouse Control</strong></div>
+        <div class="rail-title">我的设备 <span>{{ devices.length }}</span></div>
+        <nav aria-label="选择鼠标">
+          <button v-for="d in devices" :key="d.id" class="device-link" :aria-pressed="state.selectedId === d.id"
+            :title="d.name + ' · ' + d.connection" @click="chooseDevice(d.id)">
+            <BrandIcon :vendor="d.vendor"/>
+            <span class="device-copy"><strong class="ellipsis">{{ shortName(d) }}</strong>
+              <small>{{ vendorNames[d.vendor] }} · {{ state.stale ? '待读取' : statusLabel(d) }}</small>
+            </span>
+          </button>
+          <span v-if="!devices.length" class="rail-hint">{{ busy ? '正在查找…' : '暂无设备' }}</span>
+        </nav>
+        <div class="rail-footer">
+          <NButton text :disabled="mode === 'unavailable' || supportBusy" @click="showDiagnostics"><template #icon><NIcon :component="FileText" :size="17"/></template>诊断日志</NButton>
+          <DesktopSettings :api="api" :mode="mode" :devices="devices" @refresh="autoRefresh = $event" @error="state.error = $event"/>
+        </div>
+      </aside>
       <header class="toolbar">
-        <div class="brand"><img src="./assets/icon.png" width="34" height="34" alt=""><strong>Mouse Control</strong></div>
-        <NTag v-if="mode === 'demo'" type="warning" size="small" :bordered="false" title="未连接真实鼠标，所有操作仅为界面演示">演示</NTag>
-        <NPopover v-model:show="devicePicker" trigger="click" placement="bottom-start" :show-arrow="false" :width="340">
-          <template #trigger>
-            <NButton secondary size="small" class="device-trigger" :disabled="!devices.length" aria-label="选择鼠标">
-              <span class="trigger-label">切换设备<span v-if="devices.length" class="device-count">{{ devices.length }} 台</span></span>
-              <template #icon><NIcon :component="ChevronDown"/></template>
-            </NButton>
-          </template>
-          <div class="device-picker">
-            <div class="picker-heading"><NText>选择设备</NText><NText depth="3">{{ devices.length }} 台</NText></div>
-            <div class="device-options" aria-label="鼠标设备列表">
-              <NButton v-for="d in visibleDevices" :key="d.id" block secondary size="large" :type="state.selectedId === d.id ? 'primary' : 'default'" :aria-pressed="state.selectedId === d.id" @click="chooseDevice(d.id)">
-                <div class="device-option-label"><span :title="d.name">{{ d.name }}</span><span class="secondary-text" :title="d.id">{{ d.connection }} · {{ d.id.length > 12 ? '…' : '' }}{{ d.id.slice(-12) }}</span></div>
-              </NButton>
-            </div>
-            <NPagination v-model:page="devicePage" :page-count="devicePageCount" simple size="small" aria-label="设备列表分页"/>
-          </div>
-        </NPopover>
+        <NIcon :component="Mouse" :size="17"/> 设备 <span class="slash">/</span>
+        <strong>{{ selected ? vendorNames[selected.vendor] : '概览' }}</strong>
+        <NTag v-if="mode === 'demo'" size="small">演示</NTag>
         <div class="toolbar-spacer"/>
-        <NButton size="small" :loading="state.busy === 'scan'" :disabled="busy || mode === 'unavailable'" @click="workspace.scan"><template #icon><NIcon :component="Refresh"/></template>刷新</NButton>
-        <DesktopSettings :api="api" :mode="mode" @refresh="autoRefresh = $event" @error="state.error = $event"/>
+        <NButton text :disabled="!selected" @click="showDeviceDetails"><template #icon><NIcon :component="InfoCircle" :size="16"/></template>设备详情</NButton>
+        <NButton text :loading="state.busy === 'scan'" :disabled="busy || mode === 'unavailable'" @click="workspace.scan"><template #icon><NIcon :component="Refresh" :size="16"/></template>刷新</NButton>
       </header>
-
       <NCard v-if="selected" class="device-summary" content-class="summary-content" content-style="padding: var(--summary-padding)" size="small" :bordered="false">
-        <div class="summary-identity"><div class="device-emblem"><MouseDrawing/></div><div class="identity-copy">
+        <div class="summary-identity"><div class="device-emblem"><BrandIcon :vendor="selected.vendor"/></div><div class="identity-copy">
           <h1 :title="selected.name">{{ shortName(selected) }}</h1>
           <div class="summary-meta"><NTag size="small" :type="selected.status === 'online' && !state.stale ? 'success' : 'warning'" :bordered="false">{{ state.stale ? '待读取' : statusLabel(selected) }}</NTag><NText depth="3" class="connection-label">{{ vendorNames[selected.vendor] }} · {{ selected.connection }}</NText></div>
         </div></div>
@@ -188,7 +185,7 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); cl
 
       <div v-if="selected" class="settings-grid">
         <NCard class="control-panel" content-class="control-panel-content" content-style="padding: var(--control-padding)" size="small" :bordered="false">
-          <div class="panel-heading"><div class="panel-title"><h2>灵敏度</h2><NText depth="3" class="secondary-text">控制指针移动速度</NText></div><div class="reading"><span class="sr-only">当前</span><NText class="readout" :class="{ 'split-readout': selected.dpi.y !== null && selected.dpi.y !== selected.dpi.x }">{{ selected.dpi.error ? '—' : selected.dpi.x?.toLocaleString('zh-CN') ?? '—' }}<span v-if="!selected.dpi.error && selected.dpi.y !== null && selected.dpi.y !== selected.dpi.x"> / {{ selected.dpi.y.toLocaleString('zh-CN') }}</span></NText><NText depth="3" class="secondary-text">DPI</NText></div></div>
+          <div class="panel-heading"><div class="panel-title"><h2><NIcon :component="Adjustments"/>灵敏度</h2><NText depth="3" class="secondary-text">控制指针移动速度</NText></div><div class="reading"><span class="sr-only">当前</span><NText class="readout" :class="{ 'split-readout': selected.dpi.y !== null && selected.dpi.y !== selected.dpi.x }">{{ selected.dpi.error ? '—' : selected.dpi.x?.toLocaleString('zh-CN') ?? '—' }}<span v-if="!selected.dpi.error && selected.dpi.y !== null && selected.dpi.y !== selected.dpi.x"> / {{ selected.dpi.y.toLocaleString('zh-CN') }}</span></NText><NText depth="3" class="secondary-text">DPI</NText></div></div>
           <form class="control-form" @submit.prevent="applyDPI">
             <div class="form-content">
               <div class="field-heading"><label for="dpi-x">目标 DPI</label><div v-if="selected.capabilities.separateAxes" class="axis-control"><NText class="secondary-text">双轴同步</NText><NSwitch :value="linked" size="small" :disabled="noWrite || !!dpiBlocked" aria-label="双轴同步" @update:value="updateLinked"/></div></div>
@@ -203,7 +200,7 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); cl
           </form>
         </NCard>
         <NCard class="control-panel" content-class="control-panel-content" content-style="padding: var(--control-padding)" size="small" :bordered="false">
-          <div class="panel-heading"><div class="panel-title"><h2>回报率</h2><NText depth="3" class="secondary-text">向电脑报告的频率</NText></div><div class="reading"><span class="sr-only">当前</span><NText class="readout">{{ selected.rate.error ? '—' : selected.rate.hz?.toLocaleString('zh-CN') ?? '—' }}</NText><NText depth="3" class="secondary-text">Hz</NText></div></div>
+          <div class="panel-heading"><div class="panel-title"><h2><NIcon :component="Activity"/>回报率</h2><NText depth="3" class="secondary-text">向电脑报告的频率</NText></div><div class="reading"><span class="sr-only">当前</span><NText class="readout">{{ selected.rate.error ? '—' : selected.rate.hz?.toLocaleString('zh-CN') ?? '—' }}</NText><NText depth="3" class="secondary-text">Hz</NText></div></div>
           <form class="control-form" @submit.prevent="applyRate">
             <div class="form-content">
               <div class="field-heading"><span>目标回报率</span><NText depth="3" class="secondary-text">Hz</NText></div>
@@ -224,7 +221,10 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); cl
       <footer class="status-bar" :role="state.error ? 'alert' : 'status'">
         <NButton v-if="feedback" text size="tiny" :type="state.error ? 'warning' : 'success'" class="feedback-button" :aria-label="state.error ? '查看完整错误信息' : '查看操作结果'" @click="showFeedback"><template #icon><NIcon :component="state.error ? AlertCircle : Check"/></template><span class="ellipsis">{{ feedback }}</span><span class="feedback-more">查看</span></NButton>
         <NText v-else depth="3" class="status-copy secondary-text">{{ quietStatus }}</NText>
-        <div class="status-actions"><NButton text size="small" :disabled="mode === 'unavailable' || supportBusy" @click="showDiagnostics"><template #icon><NIcon :component="FileText" :size="16"/></template>诊断日志</NButton><NButton text size="small" :disabled="!selected" @click="showDeviceDetails"><template #icon><NIcon :component="InfoCircle" :size="17"/></template>设备详情</NButton></div>
+        <div v-if="selected && !state.stale && selected.battery.percent !== null" class="bottom-battery">
+          <span class="cell"><i :style="{ width: selected.battery.percent + '%' }"/></span>
+          {{ selected.battery.charging ? '充电中 · ' : '' }}{{ selected.battery.percent }}%
+        </div>
       </footer>
     </main>
     <NModal v-model:show="viewerOpen" preset="card" size="small" :title="viewerTitle" :bordered="false" class="text-viewer" :mask-closable="true" :segmented="{ content: true, footer: 'soft' }">

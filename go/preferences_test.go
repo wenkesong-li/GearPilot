@@ -21,6 +21,9 @@ func TestSettingsBoundary(t *testing.T) {
 	p.Threshold = 10
 	p.Close = "invalid"
 	check(false)
+	p.Close = "minimize"
+	p.Progress = false
+	check(true)
 	p.Close = "tray"
 	check(true)
 	r.Action = "scan"

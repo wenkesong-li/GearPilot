@@ -5,6 +5,7 @@ import "errors"
 type preferences struct {
 	Startup    bool   `json:"startup"`
 	TrayNumber bool   `json:"trayNumber"`
+	Progress   bool   `json:"progress"`
 	Badge      bool   `json:"badge"`
 	Refresh    bool   `json:"refresh"`
 	Threshold  int    `json:"threshold"`
@@ -12,10 +13,10 @@ type preferences struct {
 }
 
 func defaultPreferences() preferences {
-	return preferences{TrayNumber: true, Badge: true, Refresh: true, Threshold: 20, Close: "ask"}
+	return preferences{TrayNumber: true, Badge: true, Progress: true, Refresh: true, Threshold: 20, Close: "ask"}
 }
 func (p preferences) valid() bool {
-	return (p.Close == "ask" || p.Close == "tray" || p.Close == "exit") &&
+	return (p.Close == "minimize" || p.Close == "ask" || p.Close == "tray" || p.Close == "exit") &&
 		(p.Threshold == 0 || p.Threshold == 10 || p.Threshold == 20 || p.Threshold == 30)
 }
 func (r desktopRequest) validatePreferences() error {

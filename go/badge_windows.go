@@ -37,41 +37,66 @@ func (w *desktopWindow) notify(action uintptr, n *notifyData) bool {
 	return r != 0
 }
 
-// 3 × 5 字形，保证缩到 16 像素后仍能辨认三位数。
-var digits = [10][5]byte{
-	{7, 5, 5, 5, 7}, {2, 6, 2, 2, 7}, {7, 1, 7, 4, 7}, {7, 1, 7, 1, 7}, {5, 5, 7, 1, 1},
-	{7, 4, 7, 1, 7}, {7, 4, 7, 5, 7}, {7, 1, 1, 1, 1}, {7, 5, 7, 5, 7}, {7, 5, 7, 1, 7},
-}
-
+// 使用系统字体绘制透明数字，底部细线表示剩余比例。
 func numberIcon(value int, charging bool) uintptr {
 	if value < 0 || value > 100 {
 		return 0
 	}
-	bg := color.RGBA{30, 81, 198, 255}
-	if charging {
-		bg = color.RGBA{0, 113, 83, 255}
-	} else if value <= 20 {
-		bg = color.RGBA{181, 54, 25, 255}
+	const size = 64
+	gdi := systemDLL("gdi32.dll")
+	dc, _, _ := gdi.NewProc("CreateCompatibleDC").Call(0)
+	if dc == 0 {
+		return 0
 	}
-	im := image.NewRGBA(image.Rect(0, 0, 32, 32))
-	draw.Draw(im, im.Bounds(), image.NewUniform(bg), image.Point{}, draw.Src)
+	defer gdi.NewProc("DeleteDC").Call(dc)
+	// 32 位自上而下的 BGRA 位图。
+	header := [10]int32{40, size, -size, 1 | (32 << 16)}
+	var ptr unsafe.Pointer
+	bmp, _, _ := gdi.NewProc("CreateDIBSection").Call(dc, uintptr(unsafe.Pointer(&header)), 0, uintptr(unsafe.Pointer(&ptr)), 0, 0)
+	if bmp == 0 {
+		return 0
+	}
+	defer gdi.NewProc("DeleteObject").Call(bmp)
+	prev, _, _ := gdi.NewProc("SelectObject").Call(dc, bmp)
+	defer gdi.NewProc("SelectObject").Call(dc, prev)
+	height := int32(-51)
+	if value == 100 {
+		height = -35
+	}
+	font, _, _ := gdi.NewProc("CreateFontW").Call(uintptr(height), 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 4, 0, uintptr(unsafe.Pointer(desktopText("Segoe UI"))))
+	if font == 0 {
+		return 0
+	}
+	defer gdi.NewProc("DeleteObject").Call(font)
+	oldFont, _, _ := gdi.NewProc("SelectObject").Call(dc, font)
+	defer gdi.NewProc("SelectObject").Call(dc, oldFont)
+	gdi.NewProc("SetTextColor").Call(dc, 0xffffff)
+	gdi.NewProc("SetBkColor").Call(dc, 0)
+	bounds := [4]int32{0, 0, size, 51}
 	label := strconv.Itoa(value)
-	width := 4
-	if len(label) == 3 {
-		width = 2
+	desktopUser32.NewProc("DrawTextW").Call(dc, uintptr(unsafe.Pointer(desktopText(label))), uintptr(len(label)), uintptr(unsafe.Pointer(&bounds)), 0x25)
+	gdi.NewProc("GdiFlush").Call()
+	pixels := unsafe.Slice((*byte)(ptr), size*size*4)
+	mask := image.NewAlpha(image.Rect(0, 0, size, size))
+	for i := range mask.Pix {
+		mask.Pix[i] = pixels[i*4]
 	}
-	start := (32 - (4*len(label)-1)*width) / 2
-	for i, ch := range label {
-		for y, row := range digits[ch-'0'] {
-			for x := 0; x < 3; x++ {
-				if row&(4>>x) == 0 {
-					continue
-				}
-				left := start + (4*i+x)*width
-				draw.Draw(im, image.Rect(left, 6+y*4, left+width, 10+y*4), image.White, image.Point{}, draw.Src)
-			}
+	im := image.NewRGBA(mask.Bounds())
+	// 浅色任务栏上也保留字形轮廓。
+	for y := -2; y <= 2; y++ {
+		for x := -2; x <= 2; x++ {
+			draw.DrawMask(im, im.Bounds(), image.Black, image.Point{}, mask, image.Pt(x, y), draw.Over)
 		}
 	}
+	draw.DrawMask(im, im.Bounds(), image.White, image.Point{}, mask, image.Point{}, draw.Over)
+	accent := color.RGBA{151, 226, 192, 255}
+	if charging {
+		accent = color.RGBA{81, 227, 119, 255}
+	} else if value <= 20 {
+		accent = color.RGBA{255, 126, 69, 255}
+	}
+	draw.Draw(im, image.Rect(2, 52, 62, 62), image.NewUniform(color.RGBA{61, 61, 64, 255}), image.Point{}, draw.Src)
+	draw.Draw(im, image.Rect(3, 53, 3+58*value/100, 61), image.NewUniform(accent), image.Point{}, draw.Src)
 	var buf bytes.Buffer
 	if png.Encode(&buf, im) != nil {
 		return 0
@@ -123,6 +148,11 @@ func (w *desktopWindow) renderBattery() {
 	if s.prefs.Badge {
 		badge = s.number
 	}
+	title := "Mouse Control"
+	if d.Status == "online" && b.Percent != nil && s.prefs.Progress {
+		title = fmt.Sprintf("%d%% · Mouse Control", *b.Percent)
+	}
+	desktopUser32.NewProc("SetWindowTextW").Call(w.hwnd, uintptr(unsafe.Pointer(desktopText(title))))
 	w.overlay(badge, tip)
 	if old != 0 {
 		desktopUser32.NewProc("DestroyIcon").Call(old)
@@ -145,6 +175,20 @@ func (w *desktopWindow) overlay(icon uintptr, description string) {
 			return
 		}
 		s.taskbar = task
+	}
+	// ITaskbarList3 的进度条与数字角标可以独立启用。
+	d := s.monitor.current()
+	level := d.Battery.Percent
+	state := uintptr(0)
+	if s.prefs.Progress && d.Status == "online" && level != nil && *level >= 0 && *level <= 100 {
+		state = 2
+		if *level <= 20 && (d.Battery.Charging == nil || !*d.Battery.Charging) {
+			state = 8
+		}
+	}
+	desktopCOM(s.taskbar, 10, w.hwnd, state)
+	if state != 0 {
+		desktopCOM(s.taskbar, 9, w.hwnd, uintptr(*level), 100)
 	}
 	if int32(desktopCOM(s.taskbar, 18, w.hwnd, icon, uintptr(unsafe.Pointer(desktopText(description))))) < 0 {
 		desktopCOM(s.taskbar, 2)
