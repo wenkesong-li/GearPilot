@@ -27,8 +27,10 @@ function isDevice(value: unknown): value is MouseDevice {
     && Array.isArray(c.pollRates) && c.pollRates.every(rate => integer(rate, 1))
     && Array.isArray(value.notes) && value.notes.every(note => typeof note === 'string')
 }
-function isSnapshot(value: unknown): value is Snapshot {
-  return object(value) && typeof value.version === 'string' && typeof value.scannedAt === 'string' && Array.isArray(value.devices) && value.devices.every(isDevice)
+export function isSnapshot(value: unknown): value is Snapshot {
+  return object(value) && typeof value.version === 'string' && typeof value.scannedAt === 'string'
+    && (value.resolved === undefined || (object(value.resolved) && strings(value.resolved, ['from', 'to'])))
+    && Array.isArray(value.devices) && value.devices.every(isDevice)
 }
 function isMutation(value: unknown): value is Mutation {
   return object(value) && typeof value.message === 'string' && typeof value.changed === 'boolean' && isDevice(value.device)

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -20,6 +21,10 @@ const (
 )
 
 type desktopShell struct {
+	wakePending                                 bool
+	background                                  bool
+	waiting                                     *desktopRequest
+	waitingSince                                time.Time
 	prefs                                       preferences
 	monitor                                     batteryMonitor
 	extraTray                                   uint32
@@ -124,7 +129,7 @@ func (w *desktopWindow) initShell() {
 	s.buttonCreated, _, _ = desktopUser32.NewProc("RegisterWindowMessageW").Call(uintptr(unsafe.Pointer(desktopText("TaskbarButtonCreated"))))
 	s.ready = true
 	w.renderBattery()
-	desktopUser32.NewProc("SetTimer").Call(w.hwnd, refreshTimer, 30000, 0)
+	w.scheduleRefresh(refreshNormal)
 }
 func (w *desktopWindow) releaseShell() {
 	s := &w.shell
@@ -169,11 +174,23 @@ func (w *desktopWindow) shellRequest(r desktopRequest) bool {
 		if err := savePreferences(*r.Preferences); err != nil {
 			reply.Error = fmt.Sprintf("无法保存设置：%v", err)
 		} else {
+			previous := s.prefs.Refresh
 			s.prefs = *r.Preferences
+			if previous != s.prefs.Refresh {
+				s.wakePending = false
+				if s.prefs.Refresh {
+					w.refreshSoon()
+				} else {
+					w.scheduleRefresh(refreshNormal)
+				}
+			}
 			w.renderBattery()
 		}
 	case "monitor":
-		s.monitor.selected = r.DeviceID
+		s.monitor.selectDevice(r.DeviceID)
+		if s.prefs.Refresh && !s.wakePending && s.monitor.refreshDelay() == refreshRetry {
+			w.scheduleRefresh(refreshRetry)
+		}
 		w.renderBattery()
 	case "minimize":
 		w.minimize()
@@ -188,14 +205,15 @@ func (w *desktopWindow) shellRequest(r desktopRequest) bool {
 	return true
 }
 
-func (w *desktopWindow) trackResult(reply desktopReply) {
+func (w *desktopWindow) trackResult(reply *desktopReply) {
 	m := &w.shell.monitor
 	if reply.Error != "" {
 		m.update(nil)
 	} else {
 		switch v := reply.Result.(type) {
 		case guiSnapshot:
-			m.update(v.Devices)
+			v.Resolved = m.update(v.Devices)
+			reply.Result = v
 		case guiMutation:
 			for i, d := range m.devices {
 				if d.ID == v.Device.ID {
@@ -207,6 +225,9 @@ func (w *desktopWindow) trackResult(reply desktopReply) {
 		}
 	}
 	if w.shell.ready {
+		if w.shell.prefs.Refresh && !w.shell.wakePending {
+			w.scheduleRefresh(m.refreshDelay())
+		}
 		w.renderBattery()
 	}
 }
@@ -277,9 +298,13 @@ func (w *desktopWindow) shellEvent(msg uint32, wp, lp uintptr) bool {
 		if s.prefs.Tray && !s.added {
 			w.renderBattery()
 		}
-		if s.prefs.Refresh && !w.busy.Load() && w.boundary.Trusted() {
-			w.view.Eval("window.dispatchEvent(new Event('mouse:refresh'))")
-		}
+		w.pollDevices()
+	case msg == 0x218 && (wp == 0x12 || wp == 7): // WM_POWERBROADCAST，系统恢复
+		w.refreshSoon()
+		return false
+	case msg == 0x219 && (wp == 7 || wp == 0x8000 || wp == 0x8004): // WM_DEVICECHANGE
+		w.refreshSoon()
+		return false
 	case msg != 0 && uintptr(msg) == s.taskbarCreated:
 		s.added, s.removed, s.extraTray = false, false, 0
 		w.renderBattery()
@@ -313,4 +338,33 @@ func (w *desktopWindow) trayMenu() {
 	} else if choice == 2 {
 		w.exit()
 	}
+}
+
+// 在窗口线程安排下一次扫描。即使关闭自动读取，仍保留托盘故障恢复定时器。
+func (w *desktopWindow) scheduleRefresh(delay time.Duration) {
+	desktopUser32.NewProc("SetTimer").Call(w.hwnd, refreshTimer, uintptr(delay.Milliseconds()), 0)
+}
+
+func (w *desktopWindow) refreshSoon() {
+	s := &w.shell
+	if !s.prefs.Refresh || s.wakePending {
+		return
+	}
+	s.wakePending = true
+	w.scheduleRefresh(refreshWakeDelay)
+}
+
+func (w *desktopWindow) pollDevices() {
+	s := &w.shell
+	if !s.prefs.Refresh || s.exiting || w.closing.Load() {
+		return
+	}
+	if w.initializing || w.busy.Load() || w.updates.installing() {
+		w.refreshSoon()
+		return
+	}
+	s.wakePending = false
+	// 只读扫描不依赖 WebView 是否可见。立即恢复默认周期，完成后再按结果调整。
+	w.scheduleRefresh(refreshNormal)
+	w.runDeviceRequest(desktopRequest{Action: "scan"})
 }

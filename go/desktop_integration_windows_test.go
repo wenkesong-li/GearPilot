@@ -327,7 +327,7 @@ func TestDesktopNativeVueReadOnlyIntegration(t *testing.T) {
 	var callbackErr error
 	scanIDs := make(map[string]bool)
 	readyMessages := 0
-	closePrompt := false
+	closePrompt, refreshRendered := false, false
 	w.view = newDesktopEngine(w.hwnd, dataPath, func(source, raw string) {
 		if strings.HasPrefix(raw, "probe") {
 			if source != "about:blank" || !w.boundary.Trusted() || len(raw) > 1<<20 {
@@ -335,6 +335,8 @@ func TestDesktopNativeVueReadOnlyIntegration(t *testing.T) {
 				return
 			}
 			switch {
+			case strings.HasPrefix(raw, "probe-refreshed:"):
+				refreshRendered = true
 			case strings.HasPrefix(raw, "probe-close:"):
 				closePrompt = true
 			case strings.HasPrefix(raw, "probe-ready:"):
@@ -420,6 +422,11 @@ const layout=()=>{
  return{width:innerWidth,height:innerHeight,scrollWidth:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth),scrollHeight:Math.max(document.documentElement.scrollHeight,document.body.scrollHeight),regions,overflow};
 };
 let scanReply;
+addEventListener('mouse:snapshot',async e=>{
+ if(e.detail.result?.devices?.[0]?.battery?.percent!==73)return;
+ await settled();
+ if(document.querySelector('.battery-value')?.textContent?.trim()==='73%')send('probe-refreshed:',true);
+});
 addEventListener('mouse:close',async()=>{await settled();if(document.body.innerText.includes('最小化到任务栏')&&document.body.innerText.includes('最小化到托盘')&&document.body.innerText.includes('退出程序'))send('probe-close:',true);});
 const capture=async size=>{
  await settled();const main=document.querySelector('main'),entry=document.querySelector('button[aria-label="查看完整错误信息"]');
@@ -531,6 +538,7 @@ addEventListener('mouse:test-minimum-layout',()=>{void capture('minimum');},{onc
 		t.Error("未生成电量图标")
 	}
 	checkNativeIndicators(t, w)
+	checkHiddenRefresh(t, w, &refreshRendered)
 	w.shell.prefs.Close = "minimize"
 	desktopUser32.NewProc("SendMessageW").Call(w.hwnd, 0x10, 0, 0)
 	if minimized, _, _ := desktopUser32.NewProc("IsIconic").Call(w.hwnd); minimized == 0 || w.closing.Load() {

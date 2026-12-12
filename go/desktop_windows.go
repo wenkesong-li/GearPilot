@@ -244,11 +244,7 @@ func (w *desktopWindow) tick() {
 	}
 	select {
 	case reply := <-w.replies:
-		w.busy.Store(false)
-		if !reply.historyOnly {
-			w.trackResult(reply)
-		}
-		w.deliver(reply)
+		w.finishDeviceRequest(reply)
 	default:
 	}
 	if !w.busy.Load() {
@@ -384,6 +380,17 @@ func (w *desktopWindow) receive(source, raw string) {
 	if w.shellRequest(request) {
 		return
 	}
+	// 用户在后台读取期间点击刷新时共用本次结果。其他操作只接受一次，短时等待通道空闲。
+	s := &w.shell
+	if s.background && s.waiting == nil {
+		s.waiting = &request
+		s.waitingSince = time.Now()
+		return
+	}
+	w.runDeviceRequest(request)
+}
+
+func (w *desktopWindow) runDeviceRequest(request desktopRequest) {
 	if w.updates.installing() || !w.busy.CompareAndSwap(false, true) {
 		w.deliver(desktopReply{ID: request.ID, Error: "正在与鼠标通信，请稍候再试"})
 		return
@@ -393,6 +400,8 @@ func (w *desktopWindow) receive(source, raw string) {
 		w.deliver(desktopReply{ID: request.ID, Error: err.Error()})
 		return
 	}
+	// 外部请求经 decodeDesktopRequest 校验，ID 必须非空。仅内部定时扫描使用空 ID。
+	w.shell.background = request.ID == ""
 	go func() {
 		reply := executeDesktopRequest(w.service, request)
 		if w.closing.Load() {
@@ -400,6 +409,36 @@ func (w *desktopWindow) receive(source, raw string) {
 		}
 		w.replies <- reply
 	}()
+}
+
+func (w *desktopWindow) finishDeviceRequest(reply desktopReply) {
+	s := &w.shell
+	background, waiting := s.background, s.waiting
+	s.background, s.waiting = false, nil
+	if !reply.historyOnly {
+		w.trackResult(&reply)
+	}
+	w.busy.Store(false)
+	if !background {
+		w.deliver(reply)
+		return
+	}
+	if waiting != nil && waiting.Action == "scan" {
+		reply.ID = waiting.ID
+		w.deliver(reply)
+		return
+	}
+	if s.prefs.Refresh {
+		w.deliver(reply)
+	}
+	if waiting != nil && !w.closing.Load() && !s.exiting && w.boundary.Trusted() {
+		// 不在长时间挂起、离线或枚举失败后自动执行积压的设置。
+		if time.Since(s.waitingSince) > 5*time.Second || reply.Error != "" || s.wakePending || !s.monitor.canResume(*waiting) {
+			w.deliver(desktopReply{ID: waiting.ID, Error: "设备状态已变化，请刷新后重试"})
+			return
+		}
+		w.runDeviceRequest(*waiting)
+	}
 }
 
 func (w *desktopWindow) deliver(reply desktopReply) {
@@ -410,7 +449,11 @@ func (w *desktopWindow) deliver(reply desktopReply) {
 	if err != nil {
 		return
 	} // DTO 仅含可序列化类型。
-	if err := w.view.Eval("window.dispatchEvent(new CustomEvent('mouse:response',{detail:" + string(data) + "}))"); err != nil {
+	event := "mouse:response"
+	if reply.ID == "" {
+		event = "mouse:snapshot"
+	}
+	if err := w.view.Eval("window.dispatchEvent(new CustomEvent('" + event + "',{detail:" + string(data) + "}))"); err != nil && reply.ID != "" {
 		desktopError(fmt.Errorf("界面无法显示操作结果，请重新打开后刷新确认：%w", err))
 	}
 }

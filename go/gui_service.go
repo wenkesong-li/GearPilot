@@ -14,10 +14,16 @@ var (
 	errGUIClosed = errors.New("窗口正在关闭，已停止接收设备请求")
 )
 
+type selectionChange struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
 type guiSnapshot struct {
-	Version   string      `json:"version"`
-	ScannedAt string      `json:"scannedAt"`
-	Devices   []guiDevice `json:"devices"`
+	Resolved  *selectionChange `json:"resolved,omitempty"`
+	Version   string           `json:"version"`
+	ScannedAt string           `json:"scannedAt"`
+	Devices   []guiDevice      `json:"devices"`
 }
 type guiDevice struct {
 	ID           string          `json:"id"`

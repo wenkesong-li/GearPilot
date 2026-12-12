@@ -15,6 +15,32 @@ export function createWorkspace(api: Pick<MouseAPI, 'scan' | 'setMode' | 'setDPI
   let generation = 0, closed = false
   const selected = (): MouseDevice | null => state.snapshot?.devices.find(d => d.id === state.selectedId) ?? null
   const errorMessage = (error: unknown): string => error instanceof Error ? error.message : '设备操作未完成，请刷新后重试。'
+  function acceptSnapshot(snapshot: Snapshot) {
+    state.snapshot = snapshot
+    state.stale = false
+    state.deviceUpdatedAt = {}
+    if (state.selectedId === null && snapshot.devices[0]) state.selectedId = snapshot.devices[0].id
+    const resolved = snapshot.resolved
+    if (resolved && resolved.from === state.selectedId && !selected()
+      && snapshot.devices.some(d => d.id === resolved.to && d.status === 'online')) {
+      state.selectedId = resolved.to
+    }
+  }
+  // 定时读取不切换 busy 状态，避免中断键盘输入。手动操作结果始终优先。
+  function background(snapshot: Snapshot | null, protectSelection: boolean, error = '') {
+    if (closed || state.busy) return
+    if (!snapshot) {
+      state.stale = state.snapshot !== null
+      state.error = error || '设备读取失败，将自动重试。'
+      return
+    }
+    if (protectSelection && selected() && !snapshot.devices.some(d => d.id === state.selectedId)) {
+      state.stale = true
+      return
+    }
+    if (state.stale || !state.snapshot) state.error = ''
+    acceptSnapshot(snapshot)
+  }
   async function scan(mode?: 'host' | 'onboard'): Promise<void> {
     if (closed || state.busy) return
     const current = ++generation
@@ -27,10 +53,7 @@ export function createWorkspace(api: Pick<MouseAPI, 'scan' | 'setMode' | 'setDPI
         snapshot = await api.setMode(device.id, mode)
       } else snapshot = await api.scan()
       if (closed || current !== generation) return
-      state.snapshot = snapshot
-      state.stale = false
-      state.deviceUpdatedAt = {}
-      if (state.selectedId === null && snapshot.devices[0]) state.selectedId = snapshot.devices[0].id
+      acceptSnapshot(snapshot)
     } catch (error) {
       if (closed || current !== generation) return
       state.error = errorMessage(error); state.stale = state.snapshot !== null
@@ -91,7 +114,7 @@ export function createWorkspace(api: Pick<MouseAPI, 'scan' | 'setMode' | 'setDPI
     }, targets)
   }
   return {
-    state, selected, scan: () => scan(), setMode: (mode: 'host' | 'onboard') => scan(mode),
+    state, selected, background, scan: () => scan(), setMode: (mode: 'host' | 'onboard') => scan(mode),
     select(id: string): void { if (state.snapshot?.devices.some(d => d.id === id)) state.selectedId = id },
     applyDPI,
     applyRate(rate: number): Promise<boolean> { return mutate('rate', id => api.setRate(id, rate)) },

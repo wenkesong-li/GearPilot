@@ -35,7 +35,7 @@ export interface MouseDevice {
   capabilities: Capabilities
   notes: string[]
 }
-export interface Snapshot { version: string; scannedAt: string; devices: MouseDevice[] }
+export interface Snapshot { resolved?: { from: string; to: string }; version: string; scannedAt: string; devices: MouseDevice[] }
 export interface Mutation { message: string; changed: boolean; device: MouseDevice }
 export interface Appearance {
   theme: 'system' | 'light' | 'dark'

@@ -7,6 +7,7 @@ import { darkTheme, useOsTheme, zhCN, NButton, NCard, NCheckbox, NConfigProvider
 import { AlertCircle, ChevronDown, Check, Link, Adjustments, Activity, InfoCircle, Mouse, Refresh } from '@vicons/tabler'
 import type { MouseDevice, MouseAPI, ProfileValues, Appearance } from './types'
 import { vendorNames } from './types'
+import { isSnapshot } from './api'
 import { createWorkspace } from './workspace'
 import { createSettingsDraft } from './drafts'
 import { batteryDisplay, formatDPIRanges, inDPIRanges, shortName, statusLabel, timeLabel, validateDPIInput, validateRateInput } from './model'
@@ -124,10 +125,21 @@ function showFeedback(): void { showText(state.error ? '完整错误信息' : '�
 function showDPIRanges(): void { if (selected.value) showText('DPI 范围', formatDPIRanges(selected.value.capabilities.dpiRanges) + (!linked.value ? '\nY 轴提交时按设备报告单独校验' : '')) }
 const quietStatus = computed(() => {
   if (busy.value) return state.busy === 'scan' ? '正在读取设备…' : '正在设置并读回确认…'
-  if (autoRefresh.value && draftsPending.value) return '存在未提交输入，自动刷新已暂停'
-  if (state.stale) return '读数待刷新'
+  if (state.stale) return autoRefresh.value ? '读数待刷新 · 将自动重试' : '读数待刷新'
+  if (autoRefresh.value && draftsPending.value) return '自动刷新中 · 保留未提交输入'
+  if (autoRefresh.value && props.mode === 'native' && state.snapshot &&
+    (selected.value?.status !== 'online' || devices.value.some(d => d.status !== 'online' ||
+      (d.capabilities.battery && d.battery.percent === null && !d.battery.level)))) return '等待设备响应 · 每 5 秒重试'
   return state.snapshot ? updatedAt.value + ' 已更新' + (autoRefresh.value ? ' · 每 30 秒自动刷新' : '') : '等待设备'
 })
+function receiveSnapshot(event: Event) {
+  if (props.mode !== 'native' || !autoRefresh.value) return
+  const detail = (event as CustomEvent<{ result?: unknown; error?: unknown }>).detail
+  if (!detail) return
+  const protect = draftsPending.value || historyOpen.value || modePrompt.value
+  if (typeof detail.error === 'string' && detail.error) workspace.background(null, protect, detail.error)
+  else if (isSnapshot(detail.result)) workspace.background(detail.result, protect)
+}
 function refresh() {
   if (autoRefresh.value && !detailsOpen.value && !syncOpen.value && !historyOpen.value && !modePrompt.value && !draftsPending.value) void workspace.scan()
 }
@@ -145,10 +157,10 @@ watch(devices, list => {
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   void workspace.scan()
-  window.addEventListener('mouse:refresh', refresh)
+  window.addEventListener('mouse:snapshot', receiveSnapshot)
   if (props.mode === 'demo') refreshTimer = setInterval(refresh, 30_000)
 })
-onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); clearInterval(refreshTimer); workspace.dispose() })
+onBeforeUnmount(() => { window.removeEventListener('mouse:snapshot', receiveSnapshot); clearInterval(refreshTimer); workspace.dispose() })
 </script>
 
 <template>

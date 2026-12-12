@@ -46,9 +46,10 @@ func (p preferences) keepButton(trayReady bool) bool {
 }
 
 type batteryMonitor struct {
-	selected string
-	devices  []guiDevice
-	alerted  map[string]bool
+	selected   string
+	unresolved bool
+	devices    []guiDevice
+	alerted    map[string]bool
 }
 
 func (m *batteryMonitor) current() guiDevice {
@@ -59,11 +60,12 @@ func (m *batteryMonitor) current() guiDevice {
 	}
 	return guiDevice{}
 }
-func (m *batteryMonitor) update(devices []guiDevice) {
+func (m *batteryMonitor) update(devices []guiDevice) *selectionChange {
 	m.devices = devices
 	if m.selected == "" && len(devices) > 0 {
-		m.selected = devices[0].ID
+		m.selectDevice(devices[0].ID)
 	}
+	return m.resolveSelection()
 }
 func (m *batteryMonitor) shouldWarn(d guiDevice, limit int) bool {
 	b := d.Battery
