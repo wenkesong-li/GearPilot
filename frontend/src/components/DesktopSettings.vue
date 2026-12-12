@@ -106,7 +106,6 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
       <dl>
         <dt>本版作者</dt><dd>文可颂</dd>
         <dt>GitHub 主页</dt><dd><a :href="authorURL" target="_blank" rel="noopener noreferrer" @click="visitAuthor">{{ authorURL }}</a></dd>
-        <dt>上游项目</dt><dd>Vex9th/mouse-control</dd>
       </dl>
     </section>
     <div v-else-if="page === '支持的品牌'" class="brand-list">

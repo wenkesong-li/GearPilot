@@ -1,4 +1,4 @@
-鼠标工具 2.3.1 · Windows 桌面版
+鼠标工具 2.3.2 · Windows 桌面版
 
 使用方法
 1. 双击 MSI 安装，完成后从开始菜单打开 Mouse Control。
