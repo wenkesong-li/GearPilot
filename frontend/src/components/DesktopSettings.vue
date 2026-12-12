@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import { NButton, NIcon, NModal, NSwitch, NCheckbox } from 'naive-ui'
 import { Palette, Settings } from '@vicons/tabler'
+import { version } from '../../package.json'
 import BrandIcon from './BrandIcon.vue'
 import { vendorNames } from '../types'
 import { defaults, accents } from '../theme'
@@ -24,7 +25,15 @@ watchEffect(() => {
   const { theme, style, accent } = open.value ? draft.value : saved.value
   emit('appearance', { theme, style, accent })
 })
-const pages = ['常规', '外观', '电量显示', '支持的品牌'] as const
+const authorURL = 'https://github.com/wenkesong-li'
+async function visitAuthor(event: MouseEvent) {
+  if (!props.api.shell) return
+  event.preventDefault()
+  error.value = ''
+  try { await props.api.shell('openAuthor') }
+  catch (e) { error.value = String(e) }
+}
+const pages = ['常规', '外观', '电量显示', '支持的品牌', '关于我们'] as const
 const page = ref<typeof pages[number]>('常规')
 const brands = [
   { vendor: 'razer', title: 'Razer', note: '支持电量与充电状态，部分型号可调节 DPI 和回报率。' },
@@ -90,7 +99,17 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
     <div class="sections">
       <button v-for="item in pages" :key="item" :aria-pressed="item === page" @click="page = item">{{ item }}</button>
     </div>
-    <div v-if="page === '支持的品牌'" class="brand-list">
+    <section v-if="page === '关于我们'" class="about">
+      <div class="about-title"><img src="../assets/icon.png" alt="" width="40" height="40">
+        <div><h2>Mouse Control</h2><small>Windows 桌面版 · v{{ version }}</small></div>
+      </div>
+      <dl>
+        <dt>本版作者</dt><dd>文可颂</dd>
+        <dt>GitHub 主页</dt><dd><a :href="authorURL" target="_blank" rel="noopener noreferrer" @click="visitAuthor">{{ authorURL }}</a></dd>
+        <dt>上游项目</dt><dd>Vex9th/mouse-control</dd>
+      </dl>
+    </section>
+    <div v-else-if="page === '支持的品牌'" class="brand-list">
       <div v-for="b in brands" :key="b.vendor" class="brand-info">
         <BrandIcon :vendor="b.vendor"/>
         <div><strong>{{ b.title }} · {{ vendorNames[b.vendor] }}</strong>
@@ -166,6 +185,13 @@ small { display:block; color:var(--mc-muted); font-size:12px; }
 select { color:var(--mc-ink); background:var(--mc-rail); border:1px solid var(--mc-border); padding:6px; border-radius:var(--mc-radius); width:145px; }
 [role=alert] { color:var(--mc-warning); margin-bottom:8px; }
 
+.about { padding:8px 0; }
+.about-title { display:flex; align-items:center; gap:12px; }
+.about-title h2 { font-size:18px; }
+.about dl { display:grid; grid-template-columns:88px 1fr; gap:10px; margin:16px 0 0; border-top:1px solid var(--mc-line); padding-top:14px; }
+.about dt { color:var(--mc-muted); }
+.about dd { margin:0; user-select:text; }
+.about a { color:var(--mc-accent); text-underline-offset:3px; }
 .sections { display:flex; gap:18px; border-bottom:1px solid var(--mc-line); margin-bottom:12px; }
 .sections button { background:none; color:var(--mc-muted); border:0; padding:4px 2px 10px; font:inherit; cursor:pointer; }
 .sections button[aria-pressed=true] { color:var(--mc-ink); box-shadow:inset 0 -2px var(--mc-accent); }

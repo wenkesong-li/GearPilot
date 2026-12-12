@@ -1,5 +1,19 @@
 # 开发与构建 / Development
 
+## 代码来源与参考仓库
+
+本桌面版由文可颂在 [Vex9th/mouse-control](https://github.com/Vex9th/mouse-control/tree/f59925ac5c5e2eec40304a40e209fb93dea17c46) 的基础上开发。上游提供了 Windows HID 通信、设备支持、CLI 和 Vue 桌面界面的基础实现。本分支增加了托盘与任务栏电量、配置历史、多设备 DPI 同步、外观设置和 MSI 安装。
+
+| 项目 | 在本项目中的用途 |
+| --- | --- |
+| [OpenRazer](https://github.com/openrazer/openrazer) | 核对雷蛇型号、USB 标识和 DPI、电量、回报率命令。 |
+| [Logitech HID++ 文档](https://github.com/Logitech/cpg-docs)、[Solaar](https://github.com/pwr-Solaar/Solaar)、[Linux HID 驱动](https://github.com/torvalds/linux/tree/master/drivers/hid) | 核对罗技 HID++ 功能、接收器、电量和配对信息。 |
+| [libratbag](https://github.com/libratbag/libratbag)、[Rivalcfg](https://github.com/flozz/rivalcfg) | 核对罗技设置接口，以及赛睿型号、接口号和电量报文。 |
+| [迈从 M HUB](https://www.mchose.com.cn/#/connectDevice) | 参考官方网页驱动公开的设备识别和状态查询协议。 |
+| [T3 Code](https://github.com/pingdotgg/t3code) | 桌面界面布局和视觉风格参考。 |
+
+各协议对应的版本、文件和字段记录在同目录的协议说明及[第三方声明](THIRD_PARTY_NOTICES.txt)中。发行包随附依赖与字体的许可文本及品牌标识来源。上述上游版本未提供明确的项目级许可证，公开分发衍生版本前，应向上游确认授权范围。[GitHub 仓库许可说明](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
+
 ## 环境
 
 - Go 1.23 或更新版本。

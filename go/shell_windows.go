@@ -141,6 +141,11 @@ func (w *desktopWindow) shellRequest(r desktopRequest) bool {
 	reply := desktopReply{ID: r.ID, Result: true}
 	s := &w.shell
 	switch r.Action {
+	case "openAuthor":
+		const homepage = "https://github.com/wenkesong-li"
+		if err := windows.ShellExecute(windows.Handle(w.hwnd), desktopText("open"), desktopText(homepage), nil, nil, windows.SW_SHOWNORMAL); err != nil {
+			reply.Error = fmt.Sprintf("无法打开 GitHub 主页：%v", err)
+		}
 	case "preferences":
 		reply.Result = s.prefs
 	case "savePreferences":

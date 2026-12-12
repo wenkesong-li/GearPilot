@@ -19,31 +19,39 @@ export function paginateText(text: string, columns = 26, rows = 7): string[] {
   return pages
 }
 
-export function deviceReport(d: MouseDevice, updatedAt: string): string {
-  return [
-    `设备名称：${d.name}`,
-    `品牌：${vendorNames[d.vendor]}`,
-    `连接方式：${d.connection}`,
-    `设备 ID：${d.id}`,
-    `VID / PID：${d.vid.toString(16).toUpperCase().padStart(4, '0')} / ${d.pid.toString(16).toUpperCase().padStart(4, '0')}`,
-    `最后读取：${updatedAt}`,
-    `电量：${d.battery.percent === null ? '百分比未知' : `${d.battery.percent}%`}`,
-    d.battery.level && `电量等级：${d.battery.level}`,
-    d.battery.voltageMV !== null && `电池电压：${d.battery.voltageMV} mV`,
-    `充电状态：${d.battery.chargeText || (d.battery.charging === null ? '未知' : d.battery.charging ? '正在充电' : '未充电')}`,
-    d.battery.error && `电量查询：${d.battery.error}`,
-    d.capabilities.batteryReason && `电量能力：${d.capabilities.batteryReason}`,
-    `当前 DPI：${d.dpi.x ?? '未知'} / ${d.dpi.y ?? '未知'}`,
-    `DPI 设置：${d.capabilities.dpiReadOnly ? '只读' : d.capabilities.dpiRanges.length ? '可设置' : '未提供'}`,
-    `双轴独立：${d.capabilities.separateAxes ? '支持' : '不支持'}`,
-    `DPI 范围：${d.capabilities.dpiRanges.map(r => `${r.min}–${r.max}，步长 ${r.step}`).join('；') || '未提供'}`,
-    d.dpi.error && `DPI 查询：${d.dpi.error}`,
-    d.capabilities.dpiReason && `DPI 能力：${d.capabilities.dpiReason}`,
-    `当前回报率：${d.rate.hz === null ? '未知' : `${d.rate.hz} Hz`}`,
-    `回报率设置：${d.capabilities.rateReadOnly ? '只读' : d.capabilities.pollRates.length ? '可设置' : '未提供'}`,
-    `回报率档位：${d.capabilities.pollRates.join(' / ') || '未提供'}`,
-    d.rate.error && `回报率查询：${d.rate.error}`,
-    d.capabilities.rateReason && `回报率能力：${d.capabilities.rateReason}`,
-    ...d.notes.map(note => `设备说明：${note}`),
-  ].filter(v => v !== false && v !== '').join('\n')
+function access(readOnly: boolean, count: number) {
+  return readOnly ? '只读' : count ? '可设置' : '未提供'
+}
+
+function hex(value: number) { return value.toString(16).toUpperCase().padStart(4, '0') }
+
+export function deviceReport(d: MouseDevice) {
+  const { battery: b, capabilities: c, dpi, rate } = d
+  const charge = b.chargeText || (b.charging === null ? '充电状态未知' : b.charging ? '正在充电' : '未充电')
+  const voltage = b.voltageMV === null ? '' : b.voltageMV + ' mV'
+  const power = b.percent === null ? b.level || voltage || '未知' : b.percent + '%'
+  const axes = dpi.x === dpi.y ? String(dpi.x ?? '未知') : 'X ' + (dpi.x ?? '未知') + ' / Y ' + (dpi.y ?? '未知')
+  const readings = [
+    { title: '电量', value: power, detail: [charge, b.level, voltage].filter(v => v && v !== power).join(' · ') },
+    { title: '当前 DPI', value: axes, detail: access(c.dpiReadOnly, c.dpiRanges.length) + (c.separateAxes ? ' · 支持独立双轴' : ' · 不支持独立双轴') },
+    { title: '回报率', value: rate.hz === null ? '未知' : rate.hz + ' Hz', detail: access(c.rateReadOnly, c.pollRates.length) },
+  ]
+  const fields = [
+    { label: 'DPI 范围', value: c.dpiRanges.map(r => r.min === r.max ? String(r.min) : r.min + '–' + r.max + '，步长 ' + r.step).join(' / ') || '未提供' },
+    { label: '回报率档位', value: c.pollRates.length ? c.pollRates.join(' / ') + ' Hz' : '未提供' },
+    { label: 'VID / PID', value: hex(d.vid) + ' / ' + hex(d.pid) },
+    { label: '设备 ID', value: d.id },
+  ]
+  const messages = new Map<string, string[]>()
+  for (const [label, ...reasons] of [
+    ['电量', b.error, c.batteryReason],
+    ['DPI', dpi.error, c.dpiReason],
+    ['回报率', rate.error, c.rateReason],
+  ] as const) {
+    for (const reason of new Set(reasons)) {
+      if (reason) messages.set(reason, [...(messages.get(reason) ?? []), label])
+    }
+  }
+  const issues = Array.from(messages, ([message, labels]) => labels.join('、') + ' · ' + message)
+  return { vendor: vendorNames[d.vendor], readings, fields, issues, notes: d.notes }
 }

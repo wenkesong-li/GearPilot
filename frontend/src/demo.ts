@@ -11,7 +11,7 @@ export function createDemoAPI(stress = false): MouseAPI {
     for (let index = 2; index < 12; index++) devices.push({ ...structuredClone(demoDevice), id: `demo:stress:${index}`, name: `雷蛇 第 ${index + 1} 台演示鼠标` })
     devices[0]!.capabilities.pollRates = [125, 250, 500, 1000, 2000, 4000, 8000]
     devices[0]!.name = '雷蛇 DeathAdder V4 Pro 无线接收器与长型号名称排版验证'
-    devices[0]!.notes = ['完整详情开始。' + '本段用于检查长消息分页显示，所有信息均需可以访问。'.repeat(35) + '完整详情结束。']
+    devices[0]!.notes = ['完整详情开始。' + '本段用于检查长消息滚动显示，所有信息均需可以访问。'.repeat(35) + '完整详情结束。']
     devices[0]!.id = 'demo:stress:' + 'long-device-identity-'.repeat(18)
     const unavailable = devices[2]!
     const error = '设备未应答，可能休眠、关机或超出接收范围；请移动鼠标或检查电源'
@@ -64,7 +64,7 @@ export function createDemoAPI(stress = false): MouseAPI {
     async scan() {
       await wait()
       if (stress && scans++ > 0) throw new Error('压力预览的完整错误开始。' + '设备未响应，保留上次读数；不要重发设置，请检查连接。'.repeat(35) + '压力预览的完整错误结束')
-      return { version: '2.3.0', scannedAt: new Date().toISOString(), devices: structuredClone(devices) }
+      return { version: '2.3.1', scannedAt: new Date().toISOString(), devices: structuredClone(devices) }
     },
     async setDPI(id, x, y) { await wait(); const d = devices.find(d => d.id === id); if (!d) throw new Error('演示设备已断开'); const changed = d.dpi.x !== x || d.dpi.y !== y; remember(d); d.dpi = { x, y, error: '' }; remember(d); return { changed, message: '演示：DPI 读回确认', device: structuredClone(d) } },
     async setRate(id, rate) { await wait(); const d = devices.find(d => d.id === id); if (!d) throw new Error('演示设备已断开'); const changed = d.rate.hz !== rate; remember(d); d.rate = { hz: rate, error: '' }; remember(d); return { changed, message: '演示：回报率读回确认', device: structuredClone(d) } },

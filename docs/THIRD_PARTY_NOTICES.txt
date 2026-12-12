@@ -1318,3 +1318,11 @@ Additional Razer device IDs, DPI limits and battery protocol
 https://github.com/openrazer/openrazer/tree/d2ef6275b0a4b8accc30df10993dd0c2ed7f26dd
 Logitech receiver list
 https://github.com/pwr-Solaar/Solaar/blob/e7304c4c451cc9bb4f206a914844525e67856a28/lib/logitech_receiver/base_usb.py
+
+上游项目与界面参考
+本桌面版基于 Vex9th/mouse-control，沿用了其 Windows HID 通信、设备支持、CLI 和桌面界面的基础实现。
+https://github.com/Vex9th/mouse-control/tree/f59925ac5c5e2eec40304a40e209fb93dea17c46
+该上游版本未提供明确的项目级许可证。依赖许可分别适用于相应的第三方组件。
+T3 Code 为界面布局与视觉风格参考。
+https://github.com/pingdotgg/t3code
+其他协议来源及具体用途见源码仓库的 docs/DEVELOPMENT.md。

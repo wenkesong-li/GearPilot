@@ -10,7 +10,8 @@ import { vendorNames } from './types'
 import { createWorkspace } from './workspace'
 import { createSettingsDraft } from './drafts'
 import { batteryDisplay, formatDPIRanges, inDPIRanges, shortName, statusLabel, timeLabel, validateDPIInput, validateRateInput } from './model'
-import { deviceReport, paginateText } from './display'
+import DeviceDetails from './components/DeviceDetails.vue'
+import { paginateText } from './display'
 import { mouseTheme, defaults } from './theme'
 
 const appearance = ref<Appearance>({ ...defaults })
@@ -99,7 +100,7 @@ function showText(title: string, text: string): void {
   viewerPage.value = 1
   viewerOpen.value = true
 }
-function showDeviceDetails(): void { if (selected.value) showText('设备详情', deviceReport(selected.value, updatedAt.value)) }
+const detailsOpen = ref(false)
 const dpiIssue = computed(() => dpiDirty.value && dpiValidation.value.error || dpiBlocked.value || selected.value?.dpi.error || '')
 const rateIssue = computed(() => rateDirty.value && rateValidation.value.error || rateBlocked.value || selected.value?.rate.error || '')
 const batteryIssue = computed(() => selected.value?.battery.error || selected.value?.capabilities.batteryReason || '')
@@ -113,7 +114,7 @@ const quietStatus = computed(() => {
   return state.snapshot ? updatedAt.value + ' 已更新' + (autoRefresh.value ? ' · 每 30 秒自动刷新' : '') : '等待设备'
 })
 function refresh() {
-  if (autoRefresh.value && !syncOpen.value && !historyOpen.value && !draftsPending.value) void workspace.scan()
+  if (autoRefresh.value && !detailsOpen.value && !syncOpen.value && !historyOpen.value && !draftsPending.value) void workspace.scan()
 }
 watch(() => state.selectedId, id => {
   peers.value = []
@@ -171,7 +172,7 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); cl
         <div class="toolbar-spacer"/>
         <ProfileHistory v-if="selected" v-model:open="historyOpen" :api="api" :device="selected" :busy="busy"
           :stale="state.stale" :dirty="draftsPending" :restore="restoreProfile"/>
-        <NButton text :disabled="!selected" @click="showDeviceDetails"><template #icon><NIcon :component="InfoCircle" :size="16"/></template>设备详情</NButton>
+        <NButton text :disabled="!selected" @click="detailsOpen = true"><template #icon><NIcon :component="InfoCircle" :size="16"/></template>设备详情</NButton>
         <NButton text :loading="state.busy === 'scan'" :disabled="busy || mode === 'unavailable'" @click="workspace.scan"><template #icon><NIcon :component="Refresh" :size="16"/></template>刷新</NButton>
       </header>
       <NCard v-if="selected" class="device-summary" content-class="summary-content" content-style="padding: var(--summary-padding)" size="small" :bordered="false">
@@ -232,6 +233,7 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); cl
         </div>
       </footer>
     </main>
+    <DeviceDetails v-if="selected" v-model:open="detailsOpen" :device="selected" :updated-at="updatedAt" :stale="state.stale"/>
     <NModal v-model:show="syncOpen" preset="card" size="small" title="多设备 DPI 同步" class="sync-dialog" :bordered="false">
       <strong>当前设备 · {{ selected && label(selected) }}</strong>
       <p class="sync-note">勾选其他鼠标开启同步，点击主界面的应用按钮才会写入。切换当前设备或重启后关闭。历史恢复与回报率仅作用于当前设备。</p>

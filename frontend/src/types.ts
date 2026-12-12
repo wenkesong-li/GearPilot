@@ -49,7 +49,7 @@ export interface Preferences extends Appearance {
   threshold: number
   close: 'minimize' | 'ask' | 'tray' | 'exit'
 }
-export type ShellCommand = 'preferences' | 'savePreferences' | 'monitor' | 'hide' | 'minimize' | 'exit'
+export type ShellCommand = 'preferences' | 'savePreferences' | 'openAuthor' | 'monitor' | 'hide' | 'minimize' | 'exit'
 export interface ProfileValues { x: number; y: number; rate: number }
 export interface MouseProfile extends ProfileValues { note: string; savedAt: string }
 export type ProfileAction = 'profiles' | 'saveProfile' | 'editProfile' | 'deleteProfile'
