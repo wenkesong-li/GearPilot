@@ -1,15 +1,15 @@
 import { reactive } from 'vue'
-import type { MouseAPI, MouseDevice, Mutation, Snapshot } from './types'
+import type { MouseAPI, MouseDevice, Mutation, Snapshot, ProfileValues } from './types'
 export interface WorkspaceState {
   snapshot: Snapshot | null
   selectedId: string | null
-  busy: '' | 'scan' | 'dpi' | 'rate'
+  busy: '' | 'scan' | 'dpi' | 'rate' | 'restore'
   error: string
   notice: string
   stale: boolean
   deviceUpdatedAt: Record<string, string>
 }
-export function createWorkspace(api: Pick<MouseAPI, 'scan' | 'setDPI' | 'setRate' | 'dispose'>) {
+export function createWorkspace(api: Pick<MouseAPI, 'scan' | 'setDPI' | 'setRate' | 'restoreProfile' | 'dispose'>) {
   const state = reactive<WorkspaceState>({ snapshot: null, selectedId: null, busy: '', error: '', notice: '', stale: false, deviceUpdatedAt: {} })
   let generation = 0, closed = false
   const selected = (): MouseDevice | null => state.snapshot?.devices.find(d => d.id === state.selectedId) ?? null
@@ -30,7 +30,7 @@ export function createWorkspace(api: Pick<MouseAPI, 'scan' | 'setDPI' | 'setRate
       state.error = errorMessage(error); state.stale = state.snapshot !== null
     } finally { if (!closed && current === generation) state.busy = '' }
   }
-  async function mutate(kind: 'dpi' | 'rate', operation: (id: string) => Promise<Mutation>): Promise<boolean> {
+  async function mutate(kind: 'dpi' | 'rate' | 'restore', operation: (id: string) => Promise<Mutation>): Promise<boolean> {
     const device = selected()
     if (closed || state.busy || !device || device.status !== 'online' || state.stale) return false
     const id = device.id, current = ++generation
@@ -53,6 +53,11 @@ export function createWorkspace(api: Pick<MouseAPI, 'scan' | 'setDPI' | 'setRate
     select(id: string): void { if (state.snapshot?.devices.some(d => d.id === id)) state.selectedId = id },
     applyDPI(x: number, y: number): Promise<boolean> { return mutate('dpi', id => api.setDPI(id, x, y)) },
     applyRate(rate: number): Promise<boolean> { return mutate('rate', id => api.setRate(id, rate)) },
+    restore(deviceId: string, values: ProfileValues): Promise<boolean> {
+      const restore = api.restoreProfile?.bind(api)
+      if (state.selectedId !== deviceId || !restore) return Promise.resolve(false)
+      return mutate('restore', id => restore(id, values))
+    },
     dispose(): void { closed = true; generation++; api.dispose?.() },
   }
 }

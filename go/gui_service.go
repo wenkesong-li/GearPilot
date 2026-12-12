@@ -74,6 +74,7 @@ type guiMutation struct {
 
 // 服务只保留枚举入口，不持有设备句柄；每个请求负责关闭自己的完整枚举结果。
 type guiService struct {
+	profileDir  string
 	enumerate   func() ([]device, error)
 	mu          sync.Mutex
 	closed      atomic.Bool
@@ -170,6 +171,7 @@ func (s *guiService) SetDPI(id string, x, y int) (result guiMutation, err error)
 	if err != nil {
 		return guiMutation{}, err
 	}
+	backupErr := s.backupBeforeWrite(d)
 	actual, changed, err := setMouseDPI(d, dpiValue{X: x, Y: y})
 	if err != nil {
 		return guiMutation{}, fmt.Errorf("DPI 设置失败：%w", err)
@@ -178,7 +180,10 @@ func (s *guiService) SetDPI(id string, x, y int) (result guiMutation, err error)
 	if !changed {
 		message = fmt.Sprintf("当前 DPI 已为 X %d / Y %d，无需写入", actual.X, actual.Y)
 	}
-	return guiMutation{Message: message, Changed: changed, Device: guiReadDevice(d)}, nil
+	if changed && backupErr != nil {
+		message += "。原配置未备份：" + backupErr.Error()
+	}
+	return s.recordResult(guiReadDevice(d), changed, message), nil
 }
 
 func (s *guiService) SetRate(id string, rate int) (result guiMutation, err error) {
@@ -200,6 +205,7 @@ func (s *guiService) SetRate(id string, rate int) (result guiMutation, err error
 	if err != nil {
 		return guiMutation{}, err
 	}
+	backupErr := s.backupBeforeWrite(d)
 	actual, changed, err := setMouseRate(d, rate)
 	if err != nil {
 		return guiMutation{}, fmt.Errorf("回报率设置失败：%w", err)
@@ -208,7 +214,10 @@ func (s *guiService) SetRate(id string, rate int) (result guiMutation, err error
 	if !changed {
 		message = fmt.Sprintf("当前回报率已为 %d Hz，无需写入", actual)
 	}
-	return guiMutation{Message: message, Changed: changed, Device: guiReadDevice(d)}, nil
+	if changed && backupErr != nil {
+		message += "。原配置未备份：" + backupErr.Error()
+	}
+	return s.recordResult(guiReadDevice(d), changed, message), nil
 }
 
 func guiError(err error) string {

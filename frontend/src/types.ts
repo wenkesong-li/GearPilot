@@ -36,7 +36,12 @@ export interface MouseDevice {
 export interface Snapshot { version: string; scannedAt: string; devices: MouseDevice[] }
 export interface Mutation { message: string; changed: boolean; device: MouseDevice }
 export interface DiagnosticReport { text: string; location: string; saveError: string }
-export interface Preferences {
+export interface Appearance {
+  theme: 'system' | 'light' | 'dark'
+  accent: 'ocean' | 'orange' | 'violet' | 'jade'
+  style: 'minimal' | 'soft'
+}
+export interface Preferences extends Appearance {
   startup: boolean
   trayNumber: boolean
   badge: boolean
@@ -46,7 +51,12 @@ export interface Preferences {
   close: 'minimize' | 'ask' | 'tray' | 'exit'
 }
 export type ShellCommand = 'preferences' | 'savePreferences' | 'monitor' | 'hide' | 'minimize' | 'exit'
+export interface ProfileValues { x: number; y: number; rate: number }
+export interface MouseProfile extends ProfileValues { note: string; savedAt: string }
+export type ProfileAction = 'profiles' | 'saveProfile' | 'editProfile' | 'deleteProfile'
 export interface MouseAPI {
+  history?(deviceId: string, action: ProfileAction, profile?: ProfileValues, note?: string): Promise<MouseProfile[]>
+  restoreProfile?(deviceId: string, profile: ProfileValues): Promise<Mutation>
   shell?(action: ShellCommand, preferences?: Preferences, deviceId?: string): Promise<unknown>
   scan(): Promise<Snapshot>
   setDPI(deviceId: string, x: number, y: number): Promise<Mutation>
@@ -57,6 +67,7 @@ export interface MouseAPI {
   dispose?(): void
 }
 export type MouseRequest =
+  | { id: string; action: ProfileAction | 'restoreProfile'; deviceId: string; profile?: ProfileValues & { note?: string } }
   | { id: string; action: ShellCommand; preferences?: Preferences; deviceId?: string }
   | { id: string; action: 'scan' | 'diagnostics' | 'copyDiagnostics' | 'openIssue' }
   | { id: string; action: 'setDPI'; deviceId: string; x: number; y: number }

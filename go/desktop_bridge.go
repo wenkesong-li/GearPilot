@@ -30,19 +30,21 @@ func (g *desktopNavigationGate) Allow(uri string) bool {
 }
 
 type desktopRequest struct {
-	Preferences *preferences `json:"preferences,omitempty"`
-	ID          string       `json:"id"`
-	Token       string       `json:"token"`
-	Action      string       `json:"action"`
-	DeviceID    string       `json:"deviceId,omitempty"`
-	X           int          `json:"x,omitempty"`
-	Y           int          `json:"y,omitempty"`
-	Rate        int          `json:"rate,omitempty"`
+	Profile     *profileCommand `json:"profile,omitempty"`
+	Preferences *preferences    `json:"preferences,omitempty"`
+	ID          string          `json:"id"`
+	Token       string          `json:"token"`
+	Action      string          `json:"action"`
+	DeviceID    string          `json:"deviceId,omitempty"`
+	X           int             `json:"x,omitempty"`
+	Y           int             `json:"y,omitempty"`
+	Rate        int             `json:"rate,omitempty"`
 }
 type desktopReply struct {
-	ID     string `json:"id"`
-	Result any    `json:"result,omitempty"`
-	Error  string `json:"error,omitempty"`
+	historyOnly bool
+	ID          string `json:"id"`
+	Result      any    `json:"result,omitempty"`
+	Error       string `json:"error,omitempty"`
 }
 
 func decodeDesktopRequest(raw, token string) (desktopRequest, error) {
@@ -76,7 +78,18 @@ func decodeDesktopRequest(raw, token string) (desktopRequest, error) {
 	if err := r.validatePreferences(); err != nil {
 		return r, err
 	}
+	needsProfile := r.Action == "saveProfile" || r.Action == "editProfile" || r.Action == "deleteProfile" || r.Action == "restoreProfile"
+	if needsProfile != (r.Profile != nil) {
+		return r, errors.New("配置参数不匹配")
+	}
 	switch r.Action {
+	case "profiles", "saveProfile", "editProfile", "deleteProfile", "restoreProfile":
+		if strings.TrimSpace(r.DeviceID) == "" || r.X != 0 || r.Y != 0 || r.Rate != 0 {
+			return r, errors.New("配置请求无效")
+		}
+		if c := r.Profile; c != nil && (!c.valid() || !validNote(c.Note) || ((r.Action == "restoreProfile" || r.Action == "deleteProfile") && c.Note != "")) {
+			return r, errors.New("配置数值或备注无效")
+		}
 	case "monitor":
 		if r.X != 0 || r.Y != 0 || r.Rate != 0 {
 			return r, errors.New("设备参数无效")
@@ -113,6 +126,10 @@ func executeDesktopRequest(s *guiService, r desktopRequest) desktopReply {
 	var result any
 	var err error
 	switch r.Action {
+	case "profiles", "saveProfile", "editProfile", "deleteProfile":
+		result, err = s.editHistory(r)
+	case "restoreProfile":
+		result, err = s.restoreProfile(r.DeviceID, r.Profile.profileValues)
 	case "diagnostics":
 		result = s.Diagnostics()
 	case "scan":
@@ -124,7 +141,8 @@ func executeDesktopRequest(s *guiService, r desktopRequest) desktopReply {
 	default:
 		err = errors.New("不支持的界面操作")
 	}
-	reply := desktopReply{ID: r.ID, Result: result}
+	_, historyOnly := result.(profileHistory)
+	reply := desktopReply{ID: r.ID, Result: result, historyOnly: historyOnly}
 	if err != nil {
 		reply.Error = err.Error()
 		reply.Result = nil

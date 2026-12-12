@@ -1,18 +1,30 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import { NButton, NIcon, NModal, NSwitch, NCheckbox } from 'naive-ui'
 import { Settings } from '@vicons/tabler'
 import BrandIcon from './BrandIcon.vue'
 import { vendorNames } from '../types'
-import type { MouseAPI, Preferences, MouseDevice } from '../types'
+import { defaults, accents } from '../theme'
+import { Sun, Moon, DeviceDesktop } from '@vicons/tabler'
+import type { MouseAPI, Preferences, MouseDevice, Appearance } from '../types'
 
 const props = defineProps<{ api: MouseAPI; mode: string; devices: MouseDevice[] }>()
-const emit = defineEmits<{ refresh: [value: boolean]; error: [message: string] }>()
-const saved = ref<Preferences>({ startup: false, trayNumber: true, badge: true, progress: true, threshold: 20, refresh: true, close: 'ask' })
+const emit = defineEmits<{ appearance: [value: Appearance]; refresh: [value: boolean]; error: [message: string] }>()
+const saved = ref<Preferences>({ ...defaults, startup: false, trayNumber: true, badge: true, progress: true, threshold: 20, refresh: true, close: 'ask' })
 const draft = ref({ ...saved.value })
 const open = ref(false), confirm = ref(false), remember = ref(false), saving = ref(false)
 const error = ref('')
-const pages = ['常规', '电量显示', '支持的品牌'] as const
+const modes = [
+  { key: 'system', icon: DeviceDesktop, name: '跟随系统' },
+  { key: 'light', icon: Sun, name: '浅色' },
+  { key: 'dark', icon: Moon, name: '深色' },
+] as const
+const layouts = { minimal: '简洁分栏', soft: '圆角面板' } as const
+watchEffect(() => {
+  const { theme, style, accent } = open.value ? draft.value : saved.value
+  emit('appearance', { theme, style, accent })
+})
+const pages = ['常规', '外观', '电量显示', '支持的品牌'] as const
 const page = ref<typeof pages[number]>('常规')
 const brands = [
   { vendor: 'razer', title: 'Razer', note: '支持电量与充电状态，部分型号可调节 DPI 和回报率。' },
@@ -83,6 +95,29 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
         </div>
       </div>
     </div>
+    <div v-else-if="page === '外观'" class="appearance">
+      <div class="choices" role="group" aria-label="主题">
+        <button v-for="m in modes" :key="m.key" :aria-pressed="m.key === draft.theme" @click="draft.theme = m.key">
+          <NIcon :component="m.icon" :size="18"/>{{ m.name }}
+        </button>
+      </div>
+      <div>
+        <p>强调色</p>
+        <div class="choices" role="group" aria-label="强调色">
+          <button v-for="(a, key) in accents" :key="key" :aria-pressed="draft.accent === key" @click="draft.accent = key">
+            <i :style="{ background: a.dark }"/>{{ a.name }}
+          </button>
+        </div>
+      </div>
+      <div>
+        <p>界面样式</p>
+        <div class="choices" role="group" aria-label="界面样式">
+          <button v-for="(label, key) in layouts" :key="key" :aria-pressed="draft.style === key" @click="draft.style = key">
+            <span class="sample" :class="key"><i/><i/><i/></span>{{ label }}
+          </button>
+        </div>
+      </div>
+    </div>
     <div v-else class="preferences-list">
       <div v-for="[key, name, hint] in (page === '常规' ? toggles.slice(0, 2) : toggles.slice(2))" :key="key" class="preference">
         <div>{{ name }}<small>{{ hint }}</small></div>
@@ -123,18 +158,30 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
 .preferences-list { display: grid; gap: 12px; }
 .preference, .dialog-buttons { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .dialog-buttons { justify-content:flex-end; }
-small { display:block; color:#aaaab0; font-size:12px; }
-select { color-scheme:dark; color:#eeeeef; background:#232325; border:1px solid #444445; padding:6px; border-radius:6px; width:145px; }
-[role=alert] { color:#ffc68d; margin-bottom:8px; }
+small { display:block; color:var(--mc-muted); font-size:12px; }
+select { color:var(--mc-ink); background:var(--mc-rail); border:1px solid var(--mc-border); padding:6px; border-radius:var(--mc-radius); width:145px; }
+[role=alert] { color:var(--mc-warning); margin-bottom:8px; }
 
-.sections { display:flex; gap:18px; border-bottom:1px solid #343436; margin-bottom:12px; }
-.sections button { background:none; color:#adadb4; border:0; padding:4px 2px 10px; font:inherit; cursor:pointer; }
-.sections button[aria-pressed=true] { color:white; box-shadow:inset 0 -2px #ff9463; }
+.sections { display:flex; gap:18px; border-bottom:1px solid var(--mc-line); margin-bottom:12px; }
+.sections button { background:none; color:var(--mc-muted); border:0; padding:4px 2px 10px; font:inherit; cursor:pointer; }
+.sections button[aria-pressed=true] { color:var(--mc-ink); box-shadow:inset 0 -2px var(--mc-accent); }
 .brand-info { display:flex; align-items:center; gap:18px; padding:12px 6px; }
-.brand-info + .brand-info { border-top:1px solid #303033; }
+.brand-info + .brand-info { border-top:1px solid var(--mc-line); }
 .brand-info .brand-mark { font-size:34px; }
-.brand-info span:not(.brand-mark) { margin-left:12px; color:#6cdb9f; font-size:12px; }
+.brand-info span:not(.brand-mark) { margin-left:12px; color:var(--mc-success); font-size:12px; }
 .preference small,.brand-info small { margin-top:4px; }
 .preferences-list { min-height:222px; align-content:space-evenly; }
 .dialog-buttons { gap:9px; }
+.appearance { display:grid; gap:16px; padding:6px 0; }
+.appearance p { font-size:13px; margin-bottom:7px; }
+.choices { display:flex; gap:9px; }
+.choices button { flex:1; display:flex; align-items:center; justify-content:center; gap:9px; padding:9px 0; color:var(--mc-text); background:var(--mc-bg); font:inherit; border:1px solid var(--mc-border); border-radius:var(--mc-radius); cursor:pointer; }
+.choices button:hover { border-color:var(--mc-accent); }
+.choices button[aria-pressed=true] { border-color:var(--mc-accent); color:var(--mc-accent); background:var(--mc-tint); }
+.choices button > i:not(.n-icon) { width:14px; height:14px; border-radius:50%; box-shadow:inset 0 0 0 1px #0002; }
+.sample { width:48px; height:28px; display:grid; grid-template-columns:1fr 2fr 2fr; border:1px solid var(--mc-border); border-radius:3px; background:var(--mc-panel); }
+.sample i:first-child { background:var(--mc-tint); }
+.sample i + i { border-left:1px solid var(--mc-border); }
+.sample.soft { gap:2px; padding:2px; border-radius:6px; }
+.sample.soft i { border:1px solid var(--mc-border); border-radius:4px; }
 </style>

@@ -3,6 +3,9 @@ package main
 import "errors"
 
 type preferences struct {
+	Theme      string `json:"theme"`
+	Accent     string `json:"accent"`
+	Style      string `json:"style"`
 	Startup    bool   `json:"startup"`
 	TrayNumber bool   `json:"trayNumber"`
 	Progress   bool   `json:"progress"`
@@ -13,10 +16,13 @@ type preferences struct {
 }
 
 func defaultPreferences() preferences {
-	return preferences{TrayNumber: true, Badge: true, Progress: true, Refresh: true, Threshold: 20, Close: "ask"}
+	return preferences{Theme: "system", Accent: "ocean", Style: "minimal", TrayNumber: true, Badge: true, Progress: true, Refresh: true, Threshold: 20, Close: "ask"}
 }
 func (p preferences) valid() bool {
-	return (p.Close == "minimize" || p.Close == "ask" || p.Close == "tray" || p.Close == "exit") &&
+	return (p.Theme == "dark" || p.Theme == "light" || p.Theme == "system") &&
+		(p.Accent == "ocean" || p.Accent == "orange" || p.Accent == "violet" || p.Accent == "jade") &&
+		(p.Style == "minimal" || p.Style == "soft") &&
+		(p.Close == "minimize" || p.Close == "ask" || p.Close == "tray" || p.Close == "exit") &&
 		(p.Threshold == 0 || p.Threshold == 10 || p.Threshold == 20 || p.Threshold == 30)
 }
 func (r desktopRequest) validatePreferences() error {

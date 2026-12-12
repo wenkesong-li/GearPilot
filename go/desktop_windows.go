@@ -125,6 +125,7 @@ func runDesktop() (resultErr error) {
 	if err != nil {
 		return fmt.Errorf("无法获取用户缓存目录：%w", err)
 	}
+	w.service.profileDir = filepath.Join(dataRoot, "MouseControl", "profiles")
 	w.service.SetDiagnostics(newGUIDiagnosticLog(filepath.Join(dataRoot, "MouseControl", "logs", "error.log")))
 	w.view = newDesktopEngine(w.hwnd, filepath.Join(dataRoot, "MouseControl", "WebView2"), w.receive)
 	defer w.view.Close()
@@ -237,7 +238,9 @@ func (w *desktopWindow) tick() {
 	select {
 	case reply := <-w.replies:
 		w.busy.Store(false)
-		w.trackResult(reply)
+		if !reply.historyOnly {
+			w.trackResult(reply)
+		}
 		w.deliver(reply)
 	default:
 	}

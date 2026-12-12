@@ -16,6 +16,15 @@ func TestSettingsBoundary(t *testing.T) {
 		}
 	}
 	check(true)
+	p.Theme = "pink"
+	check(false)
+	p.Theme = "light"
+	p.Style = "soft"
+	p.Accent = "violet"
+	check(true)
+	p.Accent = "other"
+	check(false)
+	p.Accent = "jade"
 	p.Threshold = 75
 	check(false)
 	p.Threshold = 10

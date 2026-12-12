@@ -1,16 +1,31 @@
 <script setup lang="ts">
+import ProfileHistory from './components/ProfileHistory.vue'
 import BrandIcon from './components/BrandIcon.vue'
 import DesktopSettings from './components/DesktopSettings.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { darkTheme, zhCN, NButton, NCard, NConfigProvider, NGlobalStyle, NIcon, NInput, NModal, NPagination, NRadioButton, NRadioGroup, NSwitch, NTag, NText } from 'naive-ui'
+import { darkTheme, useOsTheme, zhCN, NButton, NCard, NConfigProvider, NGlobalStyle, NIcon, NInput, NModal, NPagination, NRadioButton, NRadioGroup, NSwitch, NTag, NText } from 'naive-ui'
 import { AlertCircle, Clipboard, Check, ExternalLink, FileText, Adjustments, Activity, InfoCircle, Mouse, Refresh } from '@vicons/tabler'
-import type { MouseAPI } from './types'
+import type { MouseAPI, ProfileValues, Appearance } from './types'
 import { vendorNames } from './types'
 import { createWorkspace } from './workspace'
 import { createSettingsDraft } from './drafts'
 import { batteryDisplay, formatDPIRanges, inDPIRanges, shortName, statusLabel, timeLabel, validateDPIInput, validateRateInput } from './model'
 import { deviceReport, paginateText } from './display'
-import { mouseTheme } from './theme'
+import { mouseTheme, defaults } from './theme'
+
+const appearance = ref<Appearance>({ ...defaults })
+const osTheme = typeof window === 'undefined' ? ref('light') : useOsTheme()
+const dark = computed(() => appearance.value.theme === 'system' ? osTheme.value === 'dark' : appearance.value.theme === 'dark')
+const skin = computed(() => mouseTheme(appearance.value, dark.value))
+onMounted(() => {
+  watch(skin, value => {
+    const root = document.documentElement
+    root.style.colorScheme = dark.value ? 'dark' : 'light'
+    root.dataset.theme = root.style.colorScheme
+    root.dataset.style = appearance.value.style
+    for (const [key, color] of Object.entries(value.colors)) root.style.setProperty('--mc-' + key, color)
+  }, { immediate: true })
+})
 
 const props = defineProps<{ api: MouseAPI; mode: 'native' | 'demo' | 'unavailable' }>()
 const workspace = createWorkspace(props.api), state = workspace.state
@@ -18,6 +33,7 @@ const selected = computed(() => workspace.selected())
 const devices = computed(() => state.snapshot?.devices ?? [])
 const battery = computed(() => selected.value ? batteryDisplay(selected.value.battery) : null)
 const autoRefresh = ref(true)
+const historyOpen = ref(false)
 const { dpiX, dpiY, linked, dpiDirty, rateValue, rateDirty, hasChanges: draftsPending, resetDPI, resetRate, editDPI, editRate, choosePreset } = createSettingsDraft(selected)
 const busy = computed(() => state.busy !== '')
 const noWrite = computed(() => busy.value || state.stale || selected.value?.status !== 'online')
@@ -44,6 +60,12 @@ async function applyRate(): Promise<void> {
   const value = rateValidation.value.value
   if (value === null || noWrite.value || rateSame.value) return
   if (await workspace.applyRate(value)) resetRate()
+}
+async function restoreProfile(id: string, profile: ProfileValues) {
+  const ok = await workspace.restore(id, profile)
+  if (ok && state.selectedId === id) { resetDPI(); resetRate() }
+  if (!ok && state.error) showFeedback()
+  return ok
 }
 function updateX(value: string): void { dpiX.value = value; editDPI() }
 function updateY(value: string): void { dpiY.value = value; editDPI() }
@@ -125,7 +147,7 @@ const quietStatus = computed(() => {
   return state.snapshot ? updatedAt.value + ' 已更新' + (autoRefresh.value ? ' · 每 30 秒自动刷新' : '') : '等待设备'
 })
 function refresh() {
-  if (autoRefresh.value && !draftsPending.value) void workspace.scan()
+  if (autoRefresh.value && !historyOpen.value && !draftsPending.value) void workspace.scan()
 }
 watch(() => state.selectedId, id => {
   if (id) void props.api.shell?.('monitor', undefined, id).catch(error => { state.error = String(error) })
@@ -140,7 +162,7 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); cl
 </script>
 
 <template>
-  <NConfigProvider :theme="darkTheme" :theme-overrides="mouseTheme" :locale="zhCN" class="app-provider">
+  <NConfigProvider :theme="dark ? darkTheme : null" :theme-overrides="skin.overrides" :locale="zhCN" class="app-provider">
     <NGlobalStyle/>
     <main class="app-frame" :aria-busy="busy" :data-selected-id="state.selectedId" :data-state="selected ? 'ready' : busy ? 'loading' : mode === 'unavailable' ? 'unavailable' : 'empty'">
       <aside class="rail">
@@ -158,7 +180,7 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); cl
         </nav>
         <div class="rail-footer">
           <NButton text :disabled="mode === 'unavailable' || supportBusy" @click="showDiagnostics"><template #icon><NIcon :component="FileText" :size="17"/></template>诊断日志</NButton>
-          <DesktopSettings :api="api" :mode="mode" :devices="devices" @refresh="autoRefresh = $event" @error="state.error = $event"/>
+          <DesktopSettings @appearance="appearance = $event" :api="api" :mode="mode" :devices="devices" @refresh="autoRefresh = $event" @error="state.error = $event"/>
         </div>
       </aside>
       <header class="toolbar">
@@ -166,6 +188,8 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); cl
         <strong>{{ selected ? vendorNames[selected.vendor] : '概览' }}</strong>
         <NTag v-if="mode === 'demo'" size="small">演示</NTag>
         <div class="toolbar-spacer"/>
+        <ProfileHistory v-if="selected" v-model:open="historyOpen" :api="api" :device="selected" :busy="busy"
+          :stale="state.stale" :dirty="draftsPending" :restore="restoreProfile"/>
         <NButton text :disabled="!selected" @click="showDeviceDetails"><template #icon><NIcon :component="InfoCircle" :size="16"/></template>设备详情</NButton>
         <NButton text :loading="state.busy === 'scan'" :disabled="busy || mode === 'unavailable'" @click="workspace.scan"><template #icon><NIcon :component="Refresh" :size="16"/></template>刷新</NButton>
       </header>

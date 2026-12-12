@@ -1,4 +1,5 @@
-import type { MouseAPI, MouseDevice } from './types'
+import { currentValues, valuesKey, restoreStatus } from './profiles'
+import type { MouseAPI, MouseDevice, MouseProfile } from './types'
 const demoDevice: MouseDevice = {
   id: 'demo:razer:v4', name: '雷蛇 DeathAdder V4 Pro', vendor: 'razer', connection: '无线接收器', vid: 0x1532, pid: 0xbf, status: 'online',
   battery: { percent: 68, level: '', voltageMV: null, charging: false, chargeText: '未充电', error: '' }, dpi: { x: 1600, y: 1600, error: '' }, rate: { hz: 1000, error: '' },
@@ -24,12 +25,45 @@ export function createDemoAPI(stress = false): MouseAPI {
         dpiReason: '迈从实验性支持，当前仅提供读取。', rateReason: '迈从实验性支持，当前仅提供读取。' },
       notes: ['仅用于界面预览；迈从协议尚无真机验证。'] })
   }
+  const records = new Map<string, MouseProfile[]>()
+  function remember(d: MouseDevice, note?: string) {
+    const values = currentValues(d)
+    const list = records.get(d.id) ?? []
+    const old = list.find(p => valuesKey(p) === valuesKey(values))
+    const entry = { ...values, note: note ?? old?.note ?? '', savedAt: new Date().toISOString() }
+    let unnamed = 0
+    records.set(d.id, [entry, ...list.filter(p => p !== old)].filter(p => p.note || ++unnamed <= 30))
+  }
   let scans = 0
   const wait = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 420))
   const diagnosticReport = () => ({ text: `鼠标工具 1.5.2 · 演示诊断日志
 此日志来自界面预览，不代表真实鼠标。
 ${stress ? '操作：读取设备\n结果：设备响应格式不匹配\n设备：迈从 共用无线接收器\n连接：无线接收器\nVID / PID：3837 / 0001\n次数：1' : '尚未记录设备错误。'}`, location: '演示模式不保存文件', saveError: '' })
   return {
+    async history(id, action, values, note) {
+      const d = devices.find(d => d.id === id)
+      if (!d) throw new Error('演示设备已断开')
+      const list = records.get(id) ?? []
+      if (values) {
+        const index = list.findIndex(p => valuesKey(p) === valuesKey(values))
+        if (action === 'saveProfile') remember(d, note)
+        else if (index < 0) throw new Error('未找到记录')
+        else if (action === 'editProfile') list[index]!.note = note ?? ''
+        else if (action === 'deleteProfile') list.splice(index, 1)
+      }
+      return structuredClone(records.get(id) ?? [])
+    },
+    async restoreProfile(id, values) {
+      const d = devices.find(d => d.id === id)
+      const p = records.get(id)?.find(row => valuesKey(row) === valuesKey(values))
+      if (!d || !p || restoreStatus(d, p)) throw new Error('无法恢复该配置')
+      await wait()
+      remember(d)
+      if (p.x) d.dpi = { x: p.x, y: p.y, error: '' }
+      if (p.rate) d.rate = { hz: p.rate, error: '' }
+      remember(d)
+      return { changed: true, message: '演示：已恢复配置', device: structuredClone(d) }
+    },
     async diagnostics() { return diagnosticReport() },
     async copyDiagnostics() { const report = diagnosticReport(); await navigator.clipboard.writeText(report.text); return report },
     async openIssue() { if (!window.open('https://github.com/Vex9th/mouse-control/issues/new?template=bug_report.yml', '_blank')) throw new Error('浏览器未允许打开反馈页面。') },
@@ -38,7 +72,7 @@ ${stress ? '操作：读取设备\n结果：设备响应格式不匹配\n设备�
       if (stress && scans++ > 0) throw new Error('压力预览的完整错误开始。' + '设备未响应，保留上次读数；不要重发设置，请检查连接。'.repeat(35) + '压力预览的完整错误结束')
       return { version: '1.5.2', scannedAt: new Date().toISOString(), devices: structuredClone(devices) }
     },
-    async setDPI(id, x, y) { await wait(); const d = devices.find(d => d.id === id); if (!d) throw new Error('演示设备已断开'); const changed = d.dpi.x !== x || d.dpi.y !== y; d.dpi = { x, y, error: '' }; return { changed, message: '演示：DPI 读回确认', device: structuredClone(d) } },
-    async setRate(id, rate) { await wait(); const d = devices.find(d => d.id === id); if (!d) throw new Error('演示设备已断开'); const changed = d.rate.hz !== rate; d.rate = { hz: rate, error: '' }; return { changed, message: '演示：回报率读回确认', device: structuredClone(d) } },
+    async setDPI(id, x, y) { await wait(); const d = devices.find(d => d.id === id); if (!d) throw new Error('演示设备已断开'); const changed = d.dpi.x !== x || d.dpi.y !== y; remember(d); d.dpi = { x, y, error: '' }; remember(d); return { changed, message: '演示：DPI 读回确认', device: structuredClone(d) } },
+    async setRate(id, rate) { await wait(); const d = devices.find(d => d.id === id); if (!d) throw new Error('演示设备已断开'); const changed = d.rate.hz !== rate; remember(d); d.rate = { hz: rate, error: '' }; remember(d); return { changed, message: '演示：回报率读回确认', device: structuredClone(d) } },
   }
 }

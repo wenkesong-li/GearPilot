@@ -1,4 +1,4 @@
-import type { ShellCommand, Preferences, DiagnosticReport, MouseAPI, MouseDevice, MouseRequest, Mutation, Snapshot } from './types'
+import type { ProfileValues, MouseProfile, ProfileAction, ShellCommand, Preferences, DiagnosticReport, MouseAPI, MouseDevice, MouseRequest, Mutation, Snapshot } from './types'
 interface NativeHost { events: EventTarget; submit: (request: MouseRequest) => Promise<boolean> }
 interface Pending { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
 let sequence = 0
@@ -49,7 +49,7 @@ export class NativeMouseAPI implements MouseAPI {
     if (typeof detail.error === 'string' && detail.error) pending.reject(new Error(detail.error))
     else pending.resolve(detail.result)
   }
-  private request(body: Omit<MouseRequest, 'id'> & { preferences?: Preferences; deviceId?: string; x?: number; y?: number; rate?: number }): Promise<unknown> {
+  private request(body: Omit<MouseRequest, 'id'> & { profile?: ProfileValues & { note?: string }; preferences?: Preferences; deviceId?: string; x?: number; y?: number; rate?: number }): Promise<unknown> {
     if (this.closed) return Promise.reject(new Error('鼠标连接已关闭。'))
     const id = `${Date.now().toString(36)}-${++sequence}`
     return new Promise((resolve, reject) => {
@@ -66,6 +66,20 @@ export class NativeMouseAPI implements MouseAPI {
         void Promise.resolve(this.host.submit({ ...body, id } as MouseRequest)).then(accepted => { if (!accepted) fail(new Error('本机服务未接受请求，请稍后重试。')) }, fail)
       } catch (error) { fail(error) }
     })
+  }
+  async history(deviceId: string, action: ProfileAction, values?: ProfileValues, note?: string): Promise<MouseProfile[]> {
+    const profile = values && { x: values.x, y: values.y, rate: values.rate, note }
+    const result = await this.request({ action, deviceId, profile })
+    if (!Array.isArray(result) || !result.every(p => object(p) && integer(p.x, 0, 65535) &&
+      integer(p.y, 0, 65535) && integer(p.rate, 0, 8000) && strings(p, ['note', 'savedAt']))) {
+      throw new Error('配置历史格式无效。')
+    }
+    return result
+  }
+  async restoreProfile(deviceId: string, { x, y, rate }: ProfileValues): Promise<Mutation> {
+    const result = await this.request({ action: 'restoreProfile', deviceId, profile: { x, y, rate } })
+    if (!isMutation(result)) throw new Error('无法确认恢复结果，请刷新设备。')
+    return result
   }
   shell(action: ShellCommand, preferences?: Preferences, deviceId?: string): Promise<unknown> {
     return this.request({ action, preferences, deviceId })
