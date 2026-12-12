@@ -1,5 +1,5 @@
-export type Vendor = 'razer' | 'logitech' | 'mchose'
-export const vendorNames: Record<Vendor, string> = { razer: '雷蛇', logitech: '罗技', mchose: '迈从' }
+export type Vendor = 'razer' | 'logitech' | 'mchose' | 'steelseries'
+export const vendorNames: Record<Vendor, string> = { razer: '雷蛇', logitech: '罗技', mchose: '迈从', steelseries: '赛睿' }
 export interface DPIRange { min: number; max: number; step: number }
 export interface Capabilities {
   battery: boolean
@@ -35,7 +35,6 @@ export interface MouseDevice {
 }
 export interface Snapshot { version: string; scannedAt: string; devices: MouseDevice[] }
 export interface Mutation { message: string; changed: boolean; device: MouseDevice }
-export interface DiagnosticReport { text: string; location: string; saveError: string }
 export interface Appearance {
   theme: 'system' | 'light' | 'dark'
   accent: 'ocean' | 'orange' | 'violet' | 'jade'
@@ -61,15 +60,12 @@ export interface MouseAPI {
   scan(): Promise<Snapshot>
   setDPI(deviceId: string, x: number, y: number): Promise<Mutation>
   setRate(deviceId: string, rate: number): Promise<Mutation>
-  diagnostics(): Promise<DiagnosticReport>
-  copyDiagnostics(): Promise<DiagnosticReport>
-  openIssue(): Promise<void>
   dispose?(): void
 }
 export type MouseRequest =
   | { id: string; action: ProfileAction | 'restoreProfile'; deviceId: string; profile?: ProfileValues & { note?: string } }
   | { id: string; action: ShellCommand; preferences?: Preferences; deviceId?: string }
-  | { id: string; action: 'scan' | 'diagnostics' | 'copyDiagnostics' | 'openIssue' }
+  | { id: string; action: 'scan' }
   | { id: string; action: 'setDPI'; deviceId: string; x: number; y: number }
   | { id: string; action: 'setRate'; deviceId: string; rate: number }
 export interface NativeResponse { id: string; result?: unknown; error?: string }

@@ -3,10 +3,8 @@
 package main
 
 import (
-	"encoding/binary"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -81,7 +79,7 @@ func logitechPhysicalID(info uintptr, d *deviceInfoData, path string, pid uint16
 
 // HIDP_VALUE_CAPS和HIDP_BUTTON_CAPS均为72字节，ReportID位于偏移2。
 // 从描述符能力读取报告ID，不能只凭20字节长度向未知vendor接口发送命令。
-func hidReportIDs(prep uintptr, caps hidCaps, output bool) map[byte]bool {
+func hidReportIDs(prep uintptr, caps hidCaps, output bool, accept func(byte) bool) map[byte]bool {
 	typeID := uintptr(0)
 	valueCount, buttonCount := caps.Counts[2], caps.Counts[1]
 	if output {
@@ -103,7 +101,7 @@ func hidReportIDs(prep uintptr, caps hidCaps, output bool) map[byte]bool {
 			continue
 		}
 		for _, record := range b[:count] {
-			if hidppReportSize(record[2]) > 0 {
+			if accept(record[2]) {
 				ids[record[2]] = true
 			}
 		}
@@ -154,54 +152,12 @@ func inspectLogitechHID(info uintptr, d *deviceInfoData, path string, groups map
 	if !hidppUsage(caps.UsagePage, caps.Usage, connection == "蓝牙") || caps.InputLength < 7 || caps.InputLength > 4096 || caps.OutputLength < 7 || caps.OutputLength > 4096 {
 		return
 	}
-	inputs, outputs := hidReportIDs(prep, caps, false), hidReportIDs(prep, caps, true)
+	isHIDPP := func(id byte) bool { return hidppReportSize(id) > 0 }
+	inputs, outputs := hidReportIDs(prep, caps, false, isHIDPP), hidReportIDs(prep, caps, true, isHIDPP)
 	if len(inputs) == 0 || len(outputs) == 0 {
 		return
 	}
 	group.candidates = append(group.candidates, logitechHIDCandidate{path: path, spec: hidppCollectionSpec{InputLength: int(caps.InputLength), OutputLength: int(caps.OutputLength), OutputIDs: outputs}})
-}
-
-func enumerateLogitechGroups() ([]*logitechHIDGroup, error) {
-	info, _, e := getClassDevs.Call(uintptr(unsafe.Pointer(&hidGUID)), 0, 0, 2|0x10)
-	if info == uintptr(syscall.InvalidHandle) {
-		return nil, windowsError("枚举罗技 HID 设备", e)
-	}
-	defer destroyInfo.Call(info)
-	groups := map[string]*logitechHIDGroup{}
-	for i := 0; ; i++ {
-		iface := interfaceData{}
-		iface.Size = uint32(unsafe.Sizeof(iface))
-		r, _, e := enumInterfaces.Call(info, 0, uintptr(unsafe.Pointer(&hidGUID)), uintptr(i), uintptr(unsafe.Pointer(&iface)))
-		if r == 0 {
-			if e != syscall.Errno(259) {
-				return nil, windowsError("读取罗技 HID 列表", e)
-			}
-			break
-		}
-		var need uint32
-		interfaceDetail.Call(info, uintptr(unsafe.Pointer(&iface)), 0, 0, uintptr(unsafe.Pointer(&need)), 0)
-		if need < 6 || need > 65536 {
-			continue
-		}
-		b := make([]byte, need)
-		binary.LittleEndian.PutUint32(b[:4], 8)
-		d := deviceInfoData{}
-		d.Size = uint32(unsafe.Sizeof(d))
-		if r, _, _ := interfaceDetail.Call(info, uintptr(unsafe.Pointer(&iface)), uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), 0, uintptr(unsafe.Pointer(&d))); r == 0 {
-			continue
-		}
-		chars := make([]uint16, (len(b)-4)/2)
-		for j := range chars {
-			chars[j] = binary.LittleEndian.Uint16(b[4+j*2:])
-		}
-		inspectLogitechHID(info, &d, syscall.UTF16ToString(chars), groups)
-	}
-	result := make([]*logitechHIDGroup, 0, len(groups))
-	for _, g := range groups {
-		result = append(result, g)
-	}
-	sort.Slice(result, func(i, j int) bool { return result[i].id < result[j].id })
-	return result, nil
 }
 
 func openLogitechHID(group *logitechHIDGroup) (*windowsHIDPP, error) {
@@ -231,11 +187,7 @@ func openLogitechHID(group *logitechHIDGroup) (*windowsHIDPP, error) {
 	return t, nil
 }
 
-func discoverLogitechDevices() ([]device, error) {
-	groups, err := enumerateLogitechGroups()
-	if err != nil {
-		return nil, err
-	}
+func discoverLogitechDevices(groups map[string]*logitechHIDGroup) []device {
 	var devices []device
 	for _, g := range groups {
 		receiver, isReceiver := logitechReceiver(g.pid)
@@ -257,5 +209,5 @@ func discoverLogitechDevices() ([]device, error) {
 		}
 		devices = append(devices, probeLogitechGroup(g, receiver, isReceiver, t)...)
 	}
-	return devices, nil
+	return devices
 }

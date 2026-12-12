@@ -128,6 +128,15 @@ var mouseCapabilities = map[uint16]mouseCapability{
 	0x00D4: {MaxDPI: 18000, DPITID: 0x1F, PollTID: 0x1F, PollWriteTID: 0x1F, PollRates: []int{125, 500, 1000}},
 	0x00D6: {MaxDPI: 35000, DPITID: 0x1F, PollTID: 0x1F, PollWriteTID: 0x1F, PollRates: []int{125, 500, 1000}},
 	0x00D7: {MaxDPI: 35000, DPITID: 0x1F, PollTID: 0x1F, PollWriteTID: 0x1F, PollRates: []int{125, 500, 1000}},
+	// 新增型号依据 OpenRazer d2ef6275b0a4b8accc30df10993dd0c2ed7f26dd。
+	0x005F: {},
+	0x00DA: {MaxDPI: 26000, DPITID: 0x1F, PollTID: 0x1F, PollWriteTID: 0x1F, PollRates: []int{125, 500, 1000}},
+	0x00DB: {MaxDPI: 26000, DPITID: 0x1F, PollTID: 0x1F, PollWriteTID: 0x1F, PollRates: []int{125, 500, 1000}},
+	0x00DE: {MaxDPI: 35000, DPITID: 0x1F, PollTID: 0x1F, PollWriteTID: 0x1F, PollRates: []int{125, 500, 1000}},
+	0x00DF: {MaxDPI: 35000, DPITID: 0x1F, PollTID: 0x1F, PollWriteTID: 0x1F, PollRates: []int{125, 500, 1000}},
+	0x00E0: {MaxDPI: 18000, DPITID: 0x1F, PollTID: 0x1F, PollWriteTID: 0x1F, PollRates: []int{125, 500, 1000}},
+	0x00E5: {MaxDPI: 50000, DPITID: 0x1F, PollTID: 0x1F, PollWriteTID: 0x1F, PollSecondTID: 0x1F, PollV2: true, PollDualWrite: true, PollRates: []int{125, 500, 1000, 2000, 4000, 8000}},
+	0x00E6: {MaxDPI: 50000, DPITID: 0x1F, PollTID: 0x1F, PollWriteTID: 0x1F, PollSecondTID: 0x1F, PollV2: true, PollDualWrite: true, PollRates: []int{125, 500, 1000, 2000, 4000, 8000}},
 }
 
 // 旧型号仍可识别；是否能发具体命令由对应能力字段单独决定。

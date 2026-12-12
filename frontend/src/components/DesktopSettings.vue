@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import { NButton, NIcon, NModal, NSwitch, NCheckbox } from 'naive-ui'
-import { Settings } from '@vicons/tabler'
+import { Palette, Settings } from '@vicons/tabler'
 import BrandIcon from './BrandIcon.vue'
 import { vendorNames } from '../types'
 import { defaults, accents } from '../theme'
@@ -29,6 +29,7 @@ const page = ref<typeof pages[number]>('常规')
 const brands = [
   { vendor: 'razer', title: 'Razer', note: '支持电量与充电状态，部分型号可调节 DPI 和回报率。' },
   { vendor: 'logitech', title: 'Logitech', note: '支持 HID++ 设备。电量精度和可调参数取决于设备与接收器。' },
+  { vendor: 'steelseries', title: 'SteelSeries', note: 'Aerox、Prime 和 Rival 部分型号实验性支持电量和充电状态。' },
   { vendor: 'mchose', title: 'MCHOSE', note: '实验性只读。部分新协议型号可读取电量、DPI 和回报率。' },
 ] as const
 const toggles = [
@@ -79,6 +80,9 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
 </script>
 
 <template>
+  <NButton text :disabled="mode === 'unavailable'" @click="page = '外观'; draft = { ...saved }; error = ''; open = true">
+    <template #icon><NIcon :component="Palette"/></template>主题与样式
+  </NButton>
   <NButton text :disabled="mode === 'unavailable'" @click="page = '常规'; draft = { ...saved }; error = ''; open = true">
     <template #icon><NIcon :component="Settings"/></template>应用设置
   </NButton>
@@ -165,7 +169,7 @@ select { color:var(--mc-ink); background:var(--mc-rail); border:1px solid var(--
 .sections { display:flex; gap:18px; border-bottom:1px solid var(--mc-line); margin-bottom:12px; }
 .sections button { background:none; color:var(--mc-muted); border:0; padding:4px 2px 10px; font:inherit; cursor:pointer; }
 .sections button[aria-pressed=true] { color:var(--mc-ink); box-shadow:inset 0 -2px var(--mc-accent); }
-.brand-info { display:flex; align-items:center; gap:18px; padding:12px 6px; }
+.brand-info { display:flex; align-items:center; gap:18px; padding:6px 6px; }
 .brand-info + .brand-info { border-top:1px solid var(--mc-line); }
 .brand-info .brand-mark { font-size:34px; }
 .brand-info span:not(.brand-mark) { margin-left:12px; color:var(--mc-success); font-size:12px; }

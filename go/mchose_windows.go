@@ -3,7 +3,6 @@
 package main
 
 import (
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"sort"
@@ -32,23 +31,23 @@ func (t *mchoseWindows) Close() error {
 	t.closed = true
 	return syscall.CloseHandle(t.handle)
 }
-func mchoseWait(p *hidPending, deadline time.Time) error {
+func waitHIDTransfer(p *hidPending, deadline time.Time) error {
 	if p.complete {
 		return nil
 	}
 	ms := deadlineMillis(deadline)
 	if ms == 0 {
-		return errors.New("迈从读取超时，设备可能休眠或离线")
+		return errors.New("HID 读取超时，设备可能休眠或离线")
 	}
 	r, e := syscall.WaitForSingleObject(p.ov.HEvent, ms)
 	if e != nil {
-		return windowsError("等待迈从响应", e)
+		return windowsError("等待 HID 响应", e)
 	}
 	if r == syscall.WAIT_TIMEOUT {
-		return errors.New("迈从读取超时，设备可能休眠或离线")
+		return errors.New("HID 读取超时，设备可能休眠或离线")
 	}
 	if r != 0 {
-		return fmt.Errorf("等待迈从响应状态异常 %d", r)
+		return fmt.Errorf("等待 HID 响应状态异常 %d", r)
 	}
 	return p.finish(false)
 }
@@ -79,14 +78,14 @@ func (t *mchoseWindows) Exchange(q []byte, match func([]byte) bool, timeout time
 		return nil, e
 	}
 	defer write.close()
-	if e = mchoseWait(write, deadline); e != nil {
+	if e = waitHIDTransfer(write, deadline); e != nil {
 		return nil, e
 	}
 	if write.n != 64 {
 		return nil, errors.New("迈从读取指令发送不完整")
 	}
 	for {
-		if e = mchoseWait(read, deadline); e != nil {
+		if e = waitHIDTransfer(read, deadline); e != nil {
 			return nil, e
 		}
 		if read.n > 64 {
@@ -107,7 +106,7 @@ func (t *mchoseWindows) Exchange(q []byte, match func([]byte) bool, timeout time
 	}
 }
 
-func mchosePhysicalID(info uintptr, d *deviceInfoData, path string, pid uint16) string {
+func usbPhysicalID(info uintptr, d *deviceInfoData, path string, vid, pid uint16) string {
 	node := d.DevInst
 	for depth := 0; depth < 32; depth++ {
 		id, e := nodeID(node)
@@ -116,7 +115,7 @@ func mchosePhysicalID(info uintptr, d *deviceInfoData, path string, pid uint16) 
 		}
 		lower := strings.ToLower(id)
 		parts := strings.Split(lower, `\`)
-		if len(parts) == 3 && parts[0] == "usb" && parts[1] == fmt.Sprintf("vid_3837&pid_%04x", pid) {
+		if len(parts) == 3 && parts[0] == "usb" && parts[1] == fmt.Sprintf("vid_%04x&pid_%04x", vid, pid) {
 			return lower
 		}
 		var parent uint32
@@ -127,7 +126,7 @@ func mchosePhysicalID(info uintptr, d *deviceInfoData, path string, pid uint16) 
 		node = parent
 	}
 	if id := hidContainerID(info, d); id != "" {
-		return "hid:3837:" + id
+		return fmt.Sprintf("hid:%04x:", vid) + id
 	}
 	return strings.ToLower(path)
 }
@@ -185,7 +184,7 @@ func inspectMchoseHID(info uintptr, d *deviceInfoData, path string, groups map[s
 	if r == 0 || !mchoseUSBSupported(a.Vendor, a.Product) {
 		return
 	}
-	id := mchosePhysicalID(info, d, path, a.Product)
+	id := usbPhysicalID(info, d, path, a.Vendor, a.Product)
 	g := groups[id]
 	if g == nil {
 		g = &mchoseHIDGroup{id: id, pid: a.Product}
@@ -213,53 +212,7 @@ func inspectMchoseHID(info uintptr, d *deviceInfoData, path string, groups map[s
 	}
 	g.candidates = append(g.candidates, mchoseHIDCandidate{path, caps.UsagePage})
 }
-func enumerateMchoseGroups() ([]*mchoseHIDGroup, error) {
-	info, _, e := getClassDevs.Call(uintptr(unsafe.Pointer(&hidGUID)), 0, 0, 2|0x10)
-	if info == uintptr(syscall.InvalidHandle) {
-		return nil, windowsError("枚举迈从 HID", e)
-	}
-	defer destroyInfo.Call(info)
-	groups := map[string]*mchoseHIDGroup{}
-	for i := 0; ; i++ {
-		iface := interfaceData{}
-		iface.Size = uint32(unsafe.Sizeof(iface))
-		r, _, e := enumInterfaces.Call(info, 0, uintptr(unsafe.Pointer(&hidGUID)), uintptr(i), uintptr(unsafe.Pointer(&iface)))
-		if r == 0 {
-			if e != syscall.Errno(259) {
-				return nil, windowsError("读取迈从 HID 列表", e)
-			}
-			break
-		}
-		var need uint32
-		interfaceDetail.Call(info, uintptr(unsafe.Pointer(&iface)), 0, 0, uintptr(unsafe.Pointer(&need)), 0)
-		if need < 6 || need > 65536 {
-			continue
-		}
-		b := make([]byte, need)
-		binary.LittleEndian.PutUint32(b[:4], 8)
-		d := deviceInfoData{}
-		d.Size = uint32(unsafe.Sizeof(d))
-		if r, _, _ := interfaceDetail.Call(info, uintptr(unsafe.Pointer(&iface)), uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), 0, uintptr(unsafe.Pointer(&d))); r == 0 {
-			continue
-		}
-		chars := make([]uint16, (len(b)-4)/2)
-		for j := range chars {
-			chars[j] = binary.LittleEndian.Uint16(b[4+j*2:])
-		}
-		inspectMchoseHID(info, &d, syscall.UTF16ToString(chars), groups)
-	}
-	result := make([]*mchoseHIDGroup, 0, len(groups))
-	for _, g := range groups {
-		result = append(result, g)
-	}
-	sort.Slice(result, func(i, j int) bool { return result[i].id < result[j].id })
-	return result, nil
-}
-func discoverMchoseDevices() ([]device, error) {
-	groups, e := enumerateMchoseGroups()
-	if e != nil {
-		return nil, e
-	}
+func discoverMchoseDevices(groups map[string]*mchoseHIDGroup) []device {
 	var result []device
 	for _, g := range groups {
 		d := mchoseGroupIdentification(g)
@@ -290,5 +243,5 @@ func discoverMchoseDevices() ([]device, error) {
 		}
 		result = append(result, d)
 	}
-	return result, nil
+	return result
 }

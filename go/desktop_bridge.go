@@ -94,7 +94,7 @@ func decodeDesktopRequest(raw, token string) (desktopRequest, error) {
 		if r.X != 0 || r.Y != 0 || r.Rate != 0 {
 			return r, errors.New("设备参数无效")
 		}
-	case "preferences", "savePreferences", "hide", "minimize", "exit", "scan", "diagnostics", "copyDiagnostics", "openIssue":
+	case "preferences", "savePreferences", "hide", "minimize", "exit", "scan":
 		if r.DeviceID != "" || r.X != 0 || r.Y != 0 || r.Rate != 0 {
 			return r, errors.New("此请求不接受设置参数")
 		}
@@ -130,8 +130,6 @@ func executeDesktopRequest(s *guiService, r desktopRequest) desktopReply {
 		result, err = s.editHistory(r)
 	case "restoreProfile":
 		result, err = s.restoreProfile(r.DeviceID, r.Profile.profileValues)
-	case "diagnostics":
-		result = s.Diagnostics()
 	case "scan":
 		result, err = s.Scan()
 	case "setDPI":

@@ -74,17 +74,14 @@ type guiMutation struct {
 
 // 服务只保留枚举入口，不持有设备句柄；每个请求负责关闭自己的完整枚举结果。
 type guiService struct {
-	profileDir  string
-	enumerate   func() ([]device, error)
-	mu          sync.Mutex
-	closed      atomic.Bool
-	diagnostics atomic.Pointer[guiDiagnosticLog]
+	profileDir string
+	enumerate  func() ([]device, error)
+	mu         sync.Mutex
+	closed     atomic.Bool
 }
 
 func newGUIService(enumerate func() ([]device, error)) *guiService {
-	s := &guiService{enumerate: enumerate}
-	s.SetDiagnostics(newGUIDiagnosticLog(""))
-	return s
+	return &guiService{enumerate: enumerate}
 }
 
 func (s *guiService) begin() error {
@@ -113,12 +110,11 @@ func (s *guiService) Close() { s.closed.Store(true); s.mu.Lock(); s.mu.Unlock() 
 
 func (s *guiService) Scan() (snapshot guiSnapshot, err error) {
 	var devices []device
-	locked := false
-	defer func() { s.finishDiagnostics(locked, "扫描设备", "", devices, snapshot.Devices, err) }()
 	if err := s.begin(); err != nil {
 		return guiSnapshot{}, err
 	}
-	locked = true
+	defer s.mu.Unlock()
+	defer func() { closeDevices(devices) }()
 	devices, err = s.enumerate()
 	if err != nil {
 		return guiSnapshot{}, fmt.Errorf("设备枚举失败：%w", err)
@@ -154,12 +150,11 @@ func guiSelectDevice(devices []device, id string) (device, error) {
 
 func (s *guiService) SetDPI(id string, x, y int) (result guiMutation, err error) {
 	var devices []device
-	locked := false
-	defer func() { s.finishDiagnostics(locked, "设置 DPI", id, devices, []guiDevice{result.Device}, err) }()
 	if err := s.begin(); err != nil {
 		return guiMutation{}, err
 	}
-	locked = true
+	defer s.mu.Unlock()
+	defer func() { closeDevices(devices) }()
 	if strings.TrimSpace(id) == "" {
 		return guiMutation{}, errors.New("必须指定完整设备 ID，未执行设置")
 	}
@@ -188,12 +183,11 @@ func (s *guiService) SetDPI(id string, x, y int) (result guiMutation, err error)
 
 func (s *guiService) SetRate(id string, rate int) (result guiMutation, err error) {
 	var devices []device
-	locked := false
-	defer func() { s.finishDiagnostics(locked, "设置回报率", id, devices, []guiDevice{result.Device}, err) }()
 	if err := s.begin(); err != nil {
 		return guiMutation{}, err
 	}
-	locked = true
+	defer s.mu.Unlock()
+	defer func() { closeDevices(devices) }()
 	if strings.TrimSpace(id) == "" {
 		return guiMutation{}, errors.New("必须指定完整设备 ID，未执行设置")
 	}
@@ -238,6 +232,8 @@ func guiReadDevice(d device) guiDevice {
 	result := guiDevice{ID: d.ID, Name: deviceName(d), Vendor: "razer", Connection: d.Info.Connection, VID: deviceVID(d), PID: d.PID, Status: "identified", Capabilities: cap, Notes: append([]string{}, f.Notes...)}
 	if result.VID == 0x046d {
 		result.Vendor = "logitech"
+	} else if result.VID == steelVID {
+		result.Vendor = "steelseries"
 	} else if result.VID == mchoseVID {
 		result.Vendor = "mchose"
 	}

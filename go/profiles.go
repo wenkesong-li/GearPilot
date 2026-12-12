@@ -202,7 +202,8 @@ func (s *guiService) restoreProfile(id string, target profileValues) (result gui
 		return
 	}
 	var devices []device
-	defer func() { s.finishDiagnostics(true, "恢复配置", id, devices, []guiDevice{result.Device}, err) }()
+	defer s.mu.Unlock()
+	defer func() { closeDevices(devices) }()
 	h, err := s.readHistory(id)
 	if err != nil {
 		return guiMutation{}, err
@@ -273,5 +274,13 @@ func (s *guiService) backupBeforeWrite(d device) error {
 	if s.profileDir == "" {
 		return nil
 	}
-	return s.remember(d.ID, valuesOf(guiReadDevice(d)), nil)
+	// 备份只需要 DPI 和回报率，避免每次写入前额外查询电量与充电状态。
+	var before profileValues
+	if dpi, _, err := readMouseDPI(d); err == nil && dpi.X > 0 && dpi.Y > 0 {
+		before.X, before.Y = dpi.X, dpi.Y
+	}
+	if rate, _, err := readMouseRate(d); err == nil && rate > 0 {
+		before.Rate = rate
+	}
+	return s.remember(d.ID, before, nil)
 }

@@ -156,7 +156,7 @@ func propertyString(info uintptr, d *deviceInfoData, property uint32) string {
 	return syscall.UTF16ToString(b[:])
 }
 
-func discoverRazerDevices() ([]device, error) {
+func discoverDevices() ([]device, error) {
 	usb, _ := syscall.UTF16PtrFromString("USB")
 	info, _, e := getClassDevs.Call(0, uintptr(unsafe.Pointer(usb)), 0, 2|4)
 	if info == uintptr(syscall.InvalidHandle) {
@@ -199,10 +199,8 @@ func discoverRazerDevices() ([]device, error) {
 		}
 		devices[key] = &device{ID: key, PID: pid, Info: m}
 	}
-	if len(devices) == 0 {
-		return nil, nil
-	}
-	if err := attachChannels(devices); err != nil {
+	other := vendorGroups{logitech: map[string]*logitechHIDGroup{}, mchose: map[string]*mchoseHIDGroup{}, steel: map[string]device{}}
+	if err := attachChannels(devices, &other); err != nil {
 		for _, d := range devices {
 			for _, c := range d.Channels {
 				c.Close()
@@ -214,32 +212,15 @@ func discoverRazerDevices() ([]device, error) {
 	for _, d := range devices {
 		result = append(result, *d)
 	}
-	sort.Slice(result, func(i, j int) bool {
-		if result[i].Info.Name != result[j].Info.Name {
-			return result[i].Info.Name < result[j].Info.Name
-		}
-		return result[i].ID < result[j].ID
-	})
-	return result, nil
+	result = append(result, discoverLogitechDevices(other.logitech)...)
+	result = append(result, discoverMchoseDevices(other.mchose)...)
+	for _, d := range other.steel {
+		result = append(result, d)
+	}
+	return sortDevices(result), nil
 }
 
-func discoverDevices() ([]device, error) {
-	razer, err := discoverRazerDevices()
-	if err != nil {
-		return nil, err
-	}
-	logitech, err := discoverLogitechDevices()
-	if err != nil {
-		closeDevices(razer)
-		return nil, err
-	}
-	devices := append(razer, logitech...)
-	mchose, err := discoverMchoseDevices()
-	if err != nil {
-		closeDevices(devices)
-		return nil, err
-	}
-	devices = append(devices, mchose...)
+func sortDevices(devices []device) []device {
 	sort.Slice(devices, func(i, j int) bool {
 		if deviceVID(devices[i]) != deviceVID(devices[j]) {
 			return deviceVID(devices[i]) < deviceVID(devices[j])
@@ -249,10 +230,17 @@ func discoverDevices() ([]device, error) {
 		}
 		return devices[i].ID < devices[j].ID
 	})
-	return devices, nil
+	return devices
 }
 
-func attachChannels(devices map[string]*device) error {
+type vendorGroups struct {
+	logitech map[string]*logitechHIDGroup
+	mchose   map[string]*mchoseHIDGroup
+	steel    map[string]device
+}
+
+// 共享一次 HID 枚举。路径只用于分流，探测前仍核对设备属性或物理父节点。
+func attachChannels(devices map[string]*device, other *vendorGroups) error {
 	info, _, e := getClassDevs.Call(uintptr(unsafe.Pointer(&hidGUID)), 0, 0, 2|0x10)
 	if info == uintptr(syscall.InvalidHandle) {
 		return windowsError("枚举 HID 通道", e)
@@ -287,7 +275,16 @@ func attachChannels(devices map[string]*device) error {
 			chars[j] = binary.LittleEndian.Uint16(b[4+j*2:])
 		}
 		path := syscall.UTF16ToString(chars)
-		if !strings.Contains(strings.ToLower(path), "vid_1532") {
+		lower := strings.ToLower(path)
+		switch {
+		case strings.Contains(lower, "vid_3837&pid_"):
+			inspectMchoseHID(info, &d, path, other.mchose)
+			continue
+		case strings.Contains(lower, "vid_1038&pid_"):
+			inspectSteelHID(info, &d, path, other.steel)
+			continue
+		case !strings.Contains(lower, "vid_1532"):
+			inspectLogitechHID(info, &d, path, other.logitech)
 			continue
 		}
 		id, err := physicalParent(d.DevInst)
@@ -295,7 +292,7 @@ func attachChannels(devices map[string]*device) error {
 			continue
 		}
 		dev, ok := devices[id]
-		if !ok {
+		if !ok || !razerInterface(dev.PID, lower) {
 			continue
 		}
 		p, err := syscall.UTF16PtrFromString(path)

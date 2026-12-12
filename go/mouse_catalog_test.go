@@ -12,6 +12,7 @@ func TestMouseDPIProtocol(t *testing.T) {
 		tid        byte
 		storedRead bool
 	}{
+		{0x00E6, 50000, 0x1F, false},
 		{0x00BF, 45000, 0x1F, false},
 		{0x00B7, 35000, 0x1F, false},
 		{0x007D, 20000, 0x3F, false},
@@ -77,7 +78,7 @@ func TestMouseRecognitionAndCapabilityBounds(t *testing.T) {
 		}
 	}
 	for pid, c := range mouseCapabilities {
-		if c.MaxDPI > 0 && (c.MaxDPI < 100 || c.MaxDPI > 45000 || c.DPITID == 0) {
+		if c.MaxDPI > 0 && (c.MaxDPI < 100 || c.MaxDPI > 50000 || c.DPITID == 0) {
 			t.Errorf("PID %04X DPI 范围或 TID 无效：%+v", pid, c)
 		}
 		if len(c.PollRates) > 0 && (c.PollTID == 0 || c.PollWriteTID == 0) {

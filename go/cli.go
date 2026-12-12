@@ -142,7 +142,7 @@ ID 可从 -details 输出复制；只匹配完整 ID，不按型号或编号猜�
 设置后读取实际值核对；当前值已相同时跳过写入。
 每次设置一种参数；实际 DPI 范围与回报率档位以型号详情为准。
 
-支持 Windows 10 / 11 x64；支持雷蛇、罗技及部分迈从鼠标和对应接收器。
+支持 Windows 10 / 11 x64；支持雷蛇、罗技及部分赛睿、迈从鼠标和对应接收器。
 罗技通过 HID++ 动态探测电量、DPI、回报率；部分型号或连接方式只提供部分功能。
 迈从新协议族为实验性只读支持，尚无真机验证。
 USB、无线接收器与可访问的蓝牙接口依型号而定，不代表全系真机认证。
@@ -344,6 +344,8 @@ func deviceName(d device) string {
 		return "雷蛇 " + s
 	case 0x046d:
 		return "罗技 " + s
+	case steelVID:
+		return "赛睿 " + s
 	case mchoseVID:
 		return "迈从 " + s
 	default:
@@ -425,6 +427,16 @@ func printSupported(w io.Writer) {
 			abilities = append(abilities, "仅识别")
 		}
 		fmt.Fprintf(w, "  %04X  %s\n        %s\n", p, deviceName(d), strings.Join(abilities, " · "))
+	}
+	fmt.Fprintln(w, "\n赛睿鼠标 · 实验性电量只读（VID 1038）")
+	var ids []int
+	for pid := range steelModels {
+		ids = append(ids, int(pid))
+	}
+	sort.Ints(ids)
+	for _, pid := range ids {
+		m := steelModels[uint16(pid)]
+		fmt.Fprintf(w, "  %04X  %s · %s\n", pid, m.name, m.connection)
 	}
 	fmt.Fprintln(w, "\n迈从鼠标 · 实验性只读（VID 3837）")
 	mchosePIDs := make([]int, 0, len(mchoseModels))

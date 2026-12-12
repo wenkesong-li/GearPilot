@@ -36,9 +36,6 @@ export function createDemoAPI(stress = false): MouseAPI {
   }
   let scans = 0
   const wait = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 420))
-  const diagnosticReport = () => ({ text: `鼠标工具 1.5.2 · 演示诊断日志
-此日志来自界面预览，不代表真实鼠标。
-${stress ? '操作：读取设备\n结果：设备响应格式不匹配\n设备：迈从 共用无线接收器\n连接：无线接收器\nVID / PID：3837 / 0001\n次数：1' : '尚未记录设备错误。'}`, location: '演示模式不保存文件', saveError: '' })
   return {
     async history(id, action, values, note) {
       const d = devices.find(d => d.id === id)
@@ -64,13 +61,10 @@ ${stress ? '操作：读取设备\n结果：设备响应格式不匹配\n设备�
       remember(d)
       return { changed: true, message: '演示：已恢复配置', device: structuredClone(d) }
     },
-    async diagnostics() { return diagnosticReport() },
-    async copyDiagnostics() { const report = diagnosticReport(); await navigator.clipboard.writeText(report.text); return report },
-    async openIssue() { if (!window.open('https://github.com/Vex9th/mouse-control/issues/new?template=bug_report.yml', '_blank')) throw new Error('浏览器未允许打开反馈页面。') },
     async scan() {
       await wait()
       if (stress && scans++ > 0) throw new Error('压力预览的完整错误开始。' + '设备未响应，保留上次读数；不要重发设置，请检查连接。'.repeat(35) + '压力预览的完整错误结束')
-      return { version: '1.5.2', scannedAt: new Date().toISOString(), devices: structuredClone(devices) }
+      return { version: '2.3.0', scannedAt: new Date().toISOString(), devices: structuredClone(devices) }
     },
     async setDPI(id, x, y) { await wait(); const d = devices.find(d => d.id === id); if (!d) throw new Error('演示设备已断开'); const changed = d.dpi.x !== x || d.dpi.y !== y; remember(d); d.dpi = { x, y, error: '' }; remember(d); return { changed, message: '演示：DPI 读回确认', device: structuredClone(d) } },
     async setRate(id, rate) { await wait(); const d = devices.find(d => d.id === id); if (!d) throw new Error('演示设备已断开'); const changed = d.rate.hz !== rate; remember(d); d.rate = { hz: rate, error: '' }; remember(d); return { changed, message: '演示：回报率读回确认', device: structuredClone(d) } },

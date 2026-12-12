@@ -3,9 +3,9 @@ import ProfileHistory from './components/ProfileHistory.vue'
 import BrandIcon from './components/BrandIcon.vue'
 import DesktopSettings from './components/DesktopSettings.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { darkTheme, useOsTheme, zhCN, NButton, NCard, NConfigProvider, NGlobalStyle, NIcon, NInput, NModal, NPagination, NRadioButton, NRadioGroup, NSwitch, NTag, NText } from 'naive-ui'
-import { AlertCircle, Clipboard, Check, ExternalLink, FileText, Adjustments, Activity, InfoCircle, Mouse, Refresh } from '@vicons/tabler'
-import type { MouseAPI, ProfileValues, Appearance } from './types'
+import { darkTheme, useOsTheme, zhCN, NButton, NCard, NCheckbox, NConfigProvider, NGlobalStyle, NIcon, NInput, NModal, NPagination, NRadioButton, NRadioGroup, NSwitch, NTag, NText } from 'naive-ui'
+import { AlertCircle, ChevronDown, Check, Link, Adjustments, Activity, InfoCircle, Mouse, Refresh } from '@vicons/tabler'
+import type { MouseDevice, MouseAPI, ProfileValues, Appearance } from './types'
 import { vendorNames } from './types'
 import { createWorkspace } from './workspace'
 import { createSettingsDraft } from './drafts'
@@ -33,13 +33,30 @@ const selected = computed(() => workspace.selected())
 const devices = computed(() => state.snapshot?.devices ?? [])
 const battery = computed(() => selected.value ? batteryDisplay(selected.value.battery) : null)
 const autoRefresh = ref(true)
+const expanded = ref(true)
+const syncOpen = ref(false)
+const peers = ref<string[]>([])
+const syncing = computed(() => peers.value.length > 0)
+const candidates = computed(() => devices.value.filter(d => d.id !== state.selectedId))
+const deviceLabels = computed(() => {
+  const labels = new Map<string, string>()
+  for (const d of devices.value) {
+    const identical = devices.value.filter(other => other.name === d.name)
+    const number = identical.length > 1 ? '#' + (identical.indexOf(d) + 1) + ' ' : ''
+    labels.set(d.id, number + shortName(d))
+  }
+  return labels
+})
+function label(d: MouseDevice) { return deviceLabels.value.get(d.id) ?? shortName(d) }
 const historyOpen = ref(false)
 const { dpiX, dpiY, linked, dpiDirty, rateValue, rateDirty, hasChanges: draftsPending, resetDPI, resetRate, editDPI, editRate, choosePreset } = createSettingsDraft(selected)
 const busy = computed(() => state.busy !== '')
 const noWrite = computed(() => busy.value || state.stale || selected.value?.status !== 'online')
 const dpiValidation = computed(() => selected.value ? validateDPIInput(selected.value, dpiX.value, dpiY.value, linked.value) : { value: null, error: '' })
 const rateValidation = computed(() => selected.value ? validateRateInput(selected.value, rateValue.value) : { value: null, error: '' })
-const dpiSame = computed(() => dpiValidation.value.value?.x === selected.value?.dpi.x && dpiValidation.value.value?.y === selected.value?.dpi.y)
+const dpiSame = computed(() => candidates.value.every(d => !peers.value.includes(d.id) ||
+  (d.dpi.x === dpiValidation.value.value?.x && d.dpi.y === dpiValidation.value.value?.y)) &&
+  dpiValidation.value.value?.x === selected.value?.dpi.x && dpiValidation.value.value?.y === selected.value?.dpi.y)
 const rateSame = computed(() => rateValidation.value.value !== null && rateValidation.value.value === selected.value?.rate.hz)
 const dpiBlocked = computed(() => {
   const c = selected.value?.capabilities
@@ -54,7 +71,8 @@ const updatedAt = computed(() => timeLabel(selected.value ? state.deviceUpdatedA
 async function applyDPI(): Promise<void> {
   const value = dpiValidation.value.value
   if (!value || noWrite.value || dpiSame.value) return
-  if (await workspace.applyDPI(value.x, value.y)) resetDPI()
+  if (await workspace.applyDPI(value.x, value.y, peers.value)) resetDPI()
+  else if (syncing.value && state.error) showFeedback()
 }
 async function applyRate(): Promise<void> {
   const value = rateValidation.value.value
@@ -74,72 +92,20 @@ function updateRate(value: string | number): void { if (typeof value === 'number
 
 function chooseDevice(id: string): void { workspace.select(id) }
 
-const viewerSupport = ref(false), viewerDiagnostic = ref(false), supportBusy = ref(false), supportNotice = ref(''), supportFailure = ref(false)
-let viewerSession = 0
 const viewerOpen = ref(false), viewerTitle = ref(''), viewerPages = ref<string[]>(['']), viewerPage = ref(1)
-function showText(title: string, text: string, support = false): void {
-  viewerSession++
-  viewerSupport.value = support
-  viewerDiagnostic.value = false
-  supportNotice.value = ''
-  supportFailure.value = false
+function showText(title: string, text: string): void {
   viewerTitle.value = title
-  viewerPages.value = paginateText(text || '未提供', 26, support ? 5 : 7)
+  viewerPages.value = paginateText(text || '未提供', 26, 7)
   viewerPage.value = 1
   viewerOpen.value = true
 }
-function showDeviceDetails(): void { if (selected.value) showText('设备详情', deviceReport(selected.value, updatedAt.value), true) }
+function showDeviceDetails(): void { if (selected.value) showText('设备详情', deviceReport(selected.value, updatedAt.value)) }
 const dpiIssue = computed(() => dpiDirty.value && dpiValidation.value.error || dpiBlocked.value || selected.value?.dpi.error || '')
 const rateIssue = computed(() => rateDirty.value && rateValidation.value.error || rateBlocked.value || selected.value?.rate.error || '')
 const batteryIssue = computed(() => selected.value?.battery.error || selected.value?.capabilities.batteryReason || '')
 const feedback = computed(() => state.error || state.notice)
-function showFeedback(): void { showText(state.error ? '完整错误信息' : '操作结果', feedback.value + (state.stale ? '\n\n保留的是上次读数，请先刷新再设置。' : ''), !!state.error) }
+function showFeedback(): void { showText(state.error ? '完整错误信息' : '操作结果', feedback.value + (state.stale ? '\n\n保留的是上次读数，请先刷新再设置。' : '')) }
 function showDPIRanges(): void { if (selected.value) showText('DPI 范围', formatDPIRanges(selected.value.capabilities.dpiRanges) + (!linked.value ? '\nY 轴提交时按设备报告单独校验' : '')) }
-function reportText(report: import('./types').DiagnosticReport): string {
-  return (report.saveError ? '日志保存失败：' + report.saveError + '\n仍可复制本次内存日志。\n\n' : '') + report.text + '\n\n日志位置：' + report.location
-}
-async function showDiagnostics(): Promise<void> {
-  showText('诊断日志', '正在读取本地日志…', true)
-  viewerDiagnostic.value = true
-  const session = viewerSession
-  supportBusy.value = true
-  try {
-    const report = await props.api.diagnostics()
-    if (session === viewerSession) viewerPages.value = paginateText(reportText(report), 26, 5)
-  } catch (error) {
-    if (session === viewerSession) viewerPages.value = paginateText(String(error instanceof Error ? error.message : error), 26, 5)
-  } finally { supportBusy.value = false }
-}
-async function supportAction(action: 'copy' | 'issue'): Promise<void> {
-  if (supportBusy.value) return
-  supportBusy.value = true
-  const session = viewerSession
-  try {
-    if (action === 'copy') {
-      const report = await props.api.copyDiagnostics()
-      if (session !== viewerSession) return
-      if (report.saveError) {
-        showText('诊断日志', reportText(report), true)
-        viewerDiagnostic.value = true
-        supportNotice.value = '已复制内存日志，但本地保存失败；完整原因见上方。'
-        supportFailure.value = true
-        return
-      }
-      if (viewerDiagnostic.value) { viewerPages.value = paginateText(reportText(report), 26, 5); viewerPage.value = 1 }
-      supportNotice.value = '已复制。请在 Issue 的「诊断日志」栏粘贴，发送前检查内容。'
-    } else {
-      await props.api.openIssue()
-      if (session !== viewerSession) return
-      supportNotice.value = '已请求浏览器打开反馈页，请粘贴日志并填写复现步骤。'
-    }
-    supportFailure.value = false
-  } catch (error) {
-    if (session !== viewerSession) return
-    showText('反馈操作失败', String(error instanceof Error ? error.message : error), true)
-    supportNotice.value = '操作未完成，可查看完整原因后重试。'
-    supportFailure.value = true
-  } finally { supportBusy.value = false }
-}
 const quietStatus = computed(() => {
   if (busy.value) return state.busy === 'scan' ? '正在读取设备…' : '正在设置并读回确认…'
   if (autoRefresh.value && draftsPending.value) return '存在未提交输入，自动刷新已暂停'
@@ -147,10 +113,18 @@ const quietStatus = computed(() => {
   return state.snapshot ? updatedAt.value + ' 已更新' + (autoRefresh.value ? ' · 每 30 秒自动刷新' : '') : '等待设备'
 })
 function refresh() {
-  if (autoRefresh.value && !historyOpen.value && !draftsPending.value) void workspace.scan()
+  if (autoRefresh.value && !syncOpen.value && !historyOpen.value && !draftsPending.value) void workspace.scan()
 }
 watch(() => state.selectedId, id => {
+  peers.value = []
   if (id) void props.api.shell?.('monitor', undefined, id).catch(error => { state.error = String(error) })
+})
+watch(devices, list => {
+  if (syncing.value && [state.selectedId, ...peers.value].some(id => !list.some(d =>
+    d.id === id && d.status === 'online' && !d.capabilities.dpiReadOnly && d.capabilities.dpiRanges.length))) {
+    peers.value = []
+    state.notice = '有设备断开或不可写，已关闭多设备同步。'
+  }
 })
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
@@ -167,19 +141,26 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); cl
     <main class="app-frame" :aria-busy="busy" :data-selected-id="state.selectedId" :data-state="selected ? 'ready' : busy ? 'loading' : mode === 'unavailable' ? 'unavailable' : 'empty'">
       <aside class="rail">
         <div class="brand"><img src="./assets/icon.png" width="26" height="26" alt=""><strong>Mouse Control</strong></div>
-        <div class="rail-title">我的设备 <span>{{ devices.length }}</span></div>
-        <nav aria-label="选择鼠标">
-          <button v-for="d in devices" :key="d.id" class="device-link" :aria-pressed="state.selectedId === d.id"
+        <button class="rail-title" :aria-expanded="expanded" aria-controls="device-list" @click="expanded = !expanded">
+          我的设备 <span>{{ devices.length }}</span><NIcon :component="ChevronDown" :size="16"/>
+        </button>
+        <nav v-show="expanded" id="device-list" aria-label="选择鼠标">
+          <button v-for="d in devices" :key="d.id" class="device-link" :disabled="busy" :aria-pressed="state.selectedId === d.id"
             :title="d.name + ' · ' + d.connection" @click="chooseDevice(d.id)">
             <BrandIcon :vendor="d.vendor"/>
-            <span class="device-copy"><strong class="ellipsis">{{ shortName(d) }}</strong>
+            <span class="device-copy"><strong class="ellipsis">{{ label(d) }}</strong>
               <small>{{ vendorNames[d.vendor] }} · {{ state.stale ? '待读取' : statusLabel(d) }}</small>
             </span>
           </button>
           <span v-if="!devices.length" class="rail-hint">{{ busy ? '正在查找…' : '暂无设备' }}</span>
         </nav>
         <div class="rail-footer">
-          <NButton text :disabled="mode === 'unavailable' || supportBusy" @click="showDiagnostics"><template #icon><NIcon :component="FileText" :size="17"/></template>诊断日志</NButton>
+          <div class="sync-entry">
+            <NButton text :disabled="busy || !selected" @click="syncOpen = true">
+              <template #icon><NIcon :component="Link"/></template>{{ syncing ? '同步 · ' + (peers.length + 1) + ' 台' : '多设备同步' }}
+            </NButton>
+            <NSwitch v-if="syncing" size="small" aria-label="关闭多设备同步" :disabled="busy" :value="true" @update:value="peers = []"/>
+          </div>
           <DesktopSettings @appearance="appearance = $event" :api="api" :mode="mode" :devices="devices" @refresh="autoRefresh = $event" @error="state.error = $event"/>
         </div>
       </aside>
@@ -195,13 +176,13 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); cl
       </header>
       <NCard v-if="selected" class="device-summary" content-class="summary-content" content-style="padding: var(--summary-padding)" size="small" :bordered="false">
         <div class="summary-identity"><div class="device-emblem"><BrandIcon :vendor="selected.vendor"/></div><div class="identity-copy">
-          <h1 :title="selected.name">{{ shortName(selected) }}</h1>
+          <h1 :title="selected.name">{{ label(selected) }}</h1>
           <div class="summary-meta"><NTag size="small" :type="selected.status === 'online' && !state.stale ? 'success' : 'warning'" :bordered="false">{{ state.stale ? '待读取' : statusLabel(selected) }}</NTag><NText depth="3" class="connection-label">{{ vendorNames[selected.vendor] }} · {{ selected.connection }}</NText></div>
         </div></div>
         <div class="summary-battery">
           <div class="battery-heading"><NText depth="3" class="secondary-text">剩余电量</NText><NText class="battery-value">{{ selected.capabilities.battery && battery?.hasValue ? battery.value : '未知' }}<span v-if="selected.capabilities.battery && battery?.hasValue">{{ battery.unit }}</span></NText></div>
           <div v-if="selected.battery.percent !== null" class="meter" :class="{ low: battery?.low, charging: selected.battery.charging }" aria-hidden="true"><div :style="{ width: selected.battery.percent + '%' }"/></div>
-          <NButton v-if="batteryIssue" text type="warning" size="tiny" class="single-line-button" @click="showText('电量信息', batteryIssue, true)"><span class="ellipsis">{{ batteryIssue }}</span><template #icon><NIcon :component="AlertCircle"/></template></NButton>
+          <NButton v-if="batteryIssue" text type="warning" size="tiny" class="single-line-button" @click="showText('电量信息', batteryIssue)"><span class="ellipsis">{{ batteryIssue }}</span><template #icon><NIcon :component="AlertCircle"/></template></NButton>
           <NText v-else depth="3" class="secondary-text ellipsis">{{ battery?.detail || '设备未提供电量信息' }}</NText>
         </div>
       </NCard>
@@ -220,7 +201,7 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); cl
               <div class="preset-row" aria-label="常用 DPI"><NButton v-for="preset in presets" :key="preset" size="tiny" :type="dpiX === String(preset) ? 'primary' : 'default'" :secondary="dpiX === String(preset)" :disabled="noWrite || !!dpiBlocked" @click="choosePreset(preset)">{{ preset }}</NButton></div>
               <div class="range-row"><NText id="dpi-range" depth="3" class="secondary-text ellipsis">{{ selected.capabilities.dpiRanges.length ? formatDPIRanges(selected.capabilities.dpiRanges) : '未提供 DPI 范围' }}{{ !linked ? ' · Y 轴单独校验' : '' }}</NText><NButton v-if="selected.capabilities.dpiRanges.length" text size="tiny" aria-label="查看完整 DPI 范围" @click="showDPIRanges"><NIcon :component="InfoCircle" :size="15"/></NButton></div>
             </div>
-            <div class="panel-footer"><NButton v-if="dpiIssue" text type="warning" size="tiny" class="single-line-button" @click="showText('DPI 状态', dpiIssue, true)"><span class="ellipsis">{{ dpiIssue }}</span><template #icon><NIcon :component="AlertCircle"/></template></NButton><NText v-else depth="3" class="secondary-text">{{ dpiSame ? '已是当前值' : '设置后读回确认' }}</NText><NButton attr-type="submit" type="primary" size="small" :loading="state.busy === 'dpi'" :disabled="noWrite || !dpiValidation.value || dpiSame">应用 DPI</NButton></div>
+            <div class="panel-footer"><NButton v-if="dpiIssue" text type="warning" size="tiny" class="single-line-button" @click="showText('DPI 状态', dpiIssue)"><span class="ellipsis">{{ dpiIssue }}</span><template #icon><NIcon :component="AlertCircle"/></template></NButton><NText v-else depth="3" class="secondary-text">{{ dpiSame ? '已是当前值' : '设置后读回确认' }}</NText><NButton attr-type="submit" type="primary" size="small" :loading="state.busy === 'dpi'" :disabled="noWrite || !dpiValidation.value || dpiSame">{{ syncing ? '同步 ' + (peers.length + 1) + ' 台' : '应用 DPI' }}</NButton></div>
           </form>
         </NCard>
         <NCard class="control-panel" content-class="control-panel-content" content-style="padding: var(--control-padding)" size="small" :bordered="false">
@@ -232,7 +213,7 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); cl
               <NText v-if="!selected.capabilities.pollRates.length" depth="3" class="secondary-text">设备未提供可设置档位</NText>
               <NText depth="3" class="secondary-text rate-note">更高的回报率通常会增加耗电。</NText>
             </div>
-            <div class="panel-footer"><NButton v-if="rateIssue" text type="warning" size="tiny" class="single-line-button" @click="showText('回报率状态', rateIssue, true)"><span class="ellipsis">{{ rateIssue }}</span><template #icon><NIcon :component="AlertCircle"/></template></NButton><NText v-else depth="3" class="secondary-text">{{ rateSame ? '已是当前值' : '设置后读回确认' }}</NText><NButton attr-type="submit" type="primary" size="small" :loading="state.busy === 'rate'" :disabled="noWrite || rateValidation.value === null || rateSame">应用回报率</NButton></div>
+            <div class="panel-footer"><NButton v-if="rateIssue" text type="warning" size="tiny" class="single-line-button" @click="showText('回报率状态', rateIssue)"><span class="ellipsis">{{ rateIssue }}</span><template #icon><NIcon :component="AlertCircle"/></template></NButton><NText v-else depth="3" class="secondary-text">{{ rateSame ? '已是当前值' : '设置后读回确认' }}</NText><NButton attr-type="submit" type="primary" size="small" :loading="state.busy === 'rate'" :disabled="noWrite || rateValidation.value === null || rateSame">应用回报率</NButton></div>
           </form>
         </NCard>
       </div>
@@ -251,11 +232,26 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); cl
         </div>
       </footer>
     </main>
+    <NModal v-model:show="syncOpen" preset="card" size="small" title="多设备 DPI 同步" class="sync-dialog" :bordered="false">
+      <strong>当前设备 · {{ selected && label(selected) }}</strong>
+      <p class="sync-note">勾选其他鼠标开启同步，点击主界面的应用按钮才会写入。切换当前设备或重启后关闭。历史恢复与回报率仅作用于当前设备。</p>
+      <p v-if="noWrite || dpiBlocked">当前鼠标暂不可设置 DPI。</p>
+      <p v-else-if="!candidates.length">请连接另一只支持调整 DPI 的鼠标。</p>
+      <div v-else class="sync-list">
+        <NCheckbox v-for="d in candidates" :key="d.id" :checked="peers.includes(d.id)"
+          :disabled="d.status !== 'online' || d.capabilities.dpiReadOnly || !d.capabilities.dpiRanges.length"
+          @update:checked="on => peers = on ? [...peers, d.id] : peers.filter(id => id !== d.id)">
+          {{ label(d) }} · {{ d.connection }} · {{ d.status !== 'online' ? '离线' : d.capabilities.dpiReadOnly || !d.capabilities.dpiRanges.length ? '只读' : (d.dpi.x ?? '未知') + ' DPI' }}
+        </NCheckbox>
+      </div>
+      <template #footer><div class="sync-entry">
+        <NButton size="small" :disabled="!syncing" @click="peers = []">关闭同步</NButton>
+        <NButton size="small" type="primary" @click="syncOpen = false">完成</NButton>
+      </div></template>
+    </NModal>
     <NModal v-model:show="viewerOpen" preset="card" size="small" :title="viewerTitle" :bordered="false" class="text-viewer" :mask-closable="true" :segmented="{ content: true, footer: 'soft' }">
-      <div class="document-page" :class="{ 'support-document': viewerSupport }">{{ viewerPages[viewerPage - 1] }}</div>
+      <div class="document-page">{{ viewerPages[viewerPage - 1] }}</div>
       <template #footer><div class="viewer-footer-stack">
-        <div v-if="viewerSupport" class="support-actions"><NButton type="primary" size="small" :loading="supportBusy" :disabled="mode === 'unavailable'" @click="supportAction('copy')"><template #icon><NIcon :component="Clipboard"/></template>复制诊断日志</NButton><NButton size="small" :disabled="supportBusy || mode === 'unavailable'" @click="supportAction('issue')"><template #icon><NIcon :component="ExternalLink"/></template>提交 Issue</NButton></div>
-        <NText v-if="viewerSupport" :type="supportFailure ? 'warning' : undefined" depth="3" class="support-hint secondary-text" aria-live="polite">{{ supportNotice || '提交 Issue 前，请复制诊断日志并粘贴到反馈页面；发送前检查内容。' }}</NText>
         <div class="viewer-footer"><NText depth="3" class="secondary-text">原文完整保留，可逐页查看</NText><NPagination v-model:page="viewerPage" :page-count="viewerPages.length" simple size="small" aria-label="详情内容分页"/></div></div></template>
     </NModal>
   </NConfigProvider>

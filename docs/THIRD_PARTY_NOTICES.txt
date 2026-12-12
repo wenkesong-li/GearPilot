@@ -1305,6 +1305,16 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 --- 标准条款结束 ---
 
 Brand marks used for device identification
-Razer and Logitech marks from Simple Icons (CC0), https://simpleicons.org/
+Razer, SteelSeries and Logitech marks from Simple Icons (CC0), https://simpleicons.org/
 MCHOSE mark from https://www.mchose.store/
 All trademarks belong to their respective owners. No endorsement is implied.
+
+Device protocol references
+SteelSeries HID battery queries and USB IDs
+https://github.com/flozz/rivalcfg/tree/189ff05f4022d58b9bac5cf388ad4a4b4892fc7f/rivalcfg/devices
+Rival 650 USB IDs
+https://github.com/libratbag/libratbag/blob/f77322f/data/devices/steelseries-rival-650-wireless.device
+Additional Razer device IDs, DPI limits and battery protocol
+https://github.com/openrazer/openrazer/tree/d2ef6275b0a4b8accc30df10993dd0c2ed7f26dd
+Logitech receiver list
+https://github.com/pwr-Solaar/Solaar/blob/e7304c4c451cc9bb4f206a914844525e67856a28/lib/logitech_receiver/base_usb.py
