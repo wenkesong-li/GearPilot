@@ -90,6 +90,10 @@ func decodeDesktopRequest(raw, token string) (desktopRequest, error) {
 		if c := r.Profile; c != nil && (!c.valid() || !validNote(c.Note) || ((r.Action == "restoreProfile" || r.Action == "deleteProfile") && c.Note != "")) {
 			return r, errors.New("配置数值或备注无效")
 		}
+	case "hostMode", "onboardMode":
+		if strings.TrimSpace(r.DeviceID) == "" || r.X != 0 || r.Y != 0 || r.Rate != 0 {
+			return r, errors.New("控制模式请求无效")
+		}
 	case "monitor":
 		if r.X != 0 || r.Y != 0 || r.Rate != 0 {
 			return r, errors.New("设备参数无效")
@@ -128,6 +132,15 @@ func executeDesktopRequest(s *guiService, r desktopRequest) desktopReply {
 	switch r.Action {
 	case "profiles", "saveProfile", "editProfile", "deleteProfile":
 		result, err = s.editHistory(r)
+	case "hostMode", "onboardMode":
+		mode := byte(1)
+		if r.Action == "hostMode" {
+			mode = 2
+		}
+		err = s.setControlMode(r.DeviceID, mode)
+		if err == nil {
+			result, err = s.Scan()
+		}
 	case "restoreProfile":
 		result, err = s.restoreProfile(r.DeviceID, r.Profile.profileValues)
 	case "scan":

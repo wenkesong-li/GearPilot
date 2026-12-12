@@ -4,6 +4,8 @@ package main
 type dpiRange struct{ Min, Max, Step int }
 
 type mouseFeatures struct {
+	DPIStages                 []int
+	ControlMode               string
 	Battery                   bool
 	BatteryReason             string
 	DiscoveryFailed           bool

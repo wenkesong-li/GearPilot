@@ -265,7 +265,12 @@ func (g *extraGroup) probe() device {
 	if e != nil {
 		return unavailable(windowsError("打开鼠标控制通道失败，请关闭占用通道的厂商软件后刷新", e).Error(), true)
 	}
-	defer syscall.CloseHandle(h)
+	retained := false
+	defer func() {
+		if !retained {
+			syscall.CloseHandle(h)
+		}
+	}()
 	if !extraMatches(h, g.key) {
 		return unavailable("设备已更换，请重新扫描", true)
 	}
@@ -295,7 +300,53 @@ func (g *extraGroup) probe() device {
 		}
 		return exchangeHIDReport(h, q, spec.size, match, timeout, nil)
 	}
-	return readExtraMouse(g.id, g.key, g.profile, read, long)
+	d := readExtraMouse(g.id, g.key, g.profile, read, long)
+	if protocol != compX || !isF1Pro(g.key) || g.profile.vendor != "vgn" {
+		return d
+	}
+	s, ok := d.Backend.(*mouseSnapshot)
+	if !ok {
+		// 接收器可能缓存上次配置，必须先确认鼠标在线。有线直连可独立读取档位。
+		if g.profile.receiver {
+			return d
+		}
+		s = &mouseSnapshot{capabilities: mouseFeatures{BatteryReason: "有线连接未提供电量"}}
+	}
+	configRead := func(q []byte, match func([]byte) bool) ([]byte, error) {
+		if !validCompXRead(q) {
+			return nil, errUnsupported
+		}
+		return exchangeHIDReport(h, q, 17, match, 700*time.Millisecond, nil)
+	}
+	write := func(q []byte) error {
+		if !extraMatches(h, g.key) || len(q) != 17 || q[0] != 8 || q[1] != 7 || q[2] != 0 || q[3] != 0 || sumBytes(q) != 0x55 {
+			return errUnsupported
+		}
+		if !(q[4] == 4 && q[5] == 2 && q[6] < 6 && q[6]+q[7] == 0x55) && !(q[4] >= 12 && q[4] <= 32 && q[4]%4 == 0 && q[5] == 4 && sumBytes(q[6:10]) == 0x55) {
+			return errUnsupported
+		}
+		tx, err := startHIDIO(h, append([]byte(nil), q...), true)
+		if err != nil {
+			return err
+		}
+		defer tx.close()
+		if err := waitHIDTransfer(tx, time.Now().Add(700*time.Millisecond)); err != nil {
+			return err
+		}
+		if int(tx.n) != len(q) {
+			return errFrame
+		}
+		return nil
+	}
+	f1, err := newF1Mouse(s, configRead, write, func() error { return syscall.CloseHandle(h) })
+	if err != nil {
+		s.capabilities.DPIReason = "未能校验蜻蜓 F1 Pro 的档位表，请唤醒鼠标并退出 VGN HUB 后刷新。" + err.Error()
+		return d
+	}
+	retained = true
+	d.Caps = nil
+	d.Backend = f1
+	return d
 }
 
 func splitInput(prep uintptr, caps hidCaps) bool {

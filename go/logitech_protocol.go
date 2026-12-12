@@ -103,6 +103,7 @@ type logitechMouse struct {
 	address                                 byte
 	legacy, kindKnown, direct               bool
 	wirelessID, wiredID                     uint16
+	gpw2                                    *gpw2Profile
 	superstrikeProfile                      *gpw5Profile
 	features                                mouseFeatures
 	identity                                string

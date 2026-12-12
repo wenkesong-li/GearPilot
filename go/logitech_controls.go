@@ -244,6 +244,9 @@ func (m *logitechMouse) SetDPI(want dpiValue) (dpiValue, bool, error) {
 	if !m.features.SeparateAxes && want.X != want.Y {
 		return dpiValue{}, false, errors.New("此 HID++ DPI 功能只支持 X、Y 使用相同值")
 	}
+	if m.gpw2 != nil {
+		return m.setGPW2Slot(want)
+	}
 	before, lod, err := m.readDPI()
 	if err != nil {
 		return before, false, err

@@ -67,7 +67,22 @@ const rateBlocked = computed(() => {
   const c = selected.value?.capabilities
   return !c ? '' : c.rateReadOnly || c.pollRates.length === 0 ? c.rateReason || '当前设备未提供回报率设置。' : ''
 })
-const presets = computed(() => [400, 800, 1600, 3200].filter(v => selected.value && inDPIRanges(v, selected.value.capabilities.dpiRanges)))
+const modePrompt = ref(false)
+const onboard = computed(() => selected.value?.capabilities.controlMode === 'onboard')
+async function switchMode() {
+  if (noWrite.value || !selected.value?.capabilities.controlMode) return
+  const target = onboard.value ? 'host' : 'onboard'
+  modePrompt.value = false
+  peers.value = []
+  await workspace.setMode(target)
+  if (!state.error) { resetDPI(); resetRate() }
+  else showFeedback()
+}
+const presets = computed(() => selected.value?.capabilities.dpiStages
+  ? [...new Set(selected.value.capabilities.dpiStages)]
+  : onboard.value
+  ? selected.value!.capabilities.dpiRanges.filter(r => r.min === r.max).map(r => r.min)
+  : [400, 800, 1600, 3200].filter(v => selected.value && inDPIRanges(v, selected.value.capabilities.dpiRanges)))
 const updatedAt = computed(() => timeLabel(selected.value ? state.deviceUpdatedAt[selected.value.id] || state.snapshot?.scannedAt : state.snapshot?.scannedAt))
 async function applyDPI(): Promise<void> {
   const value = dpiValidation.value.value
@@ -114,7 +129,7 @@ const quietStatus = computed(() => {
   return state.snapshot ? updatedAt.value + ' 已更新' + (autoRefresh.value ? ' · 每 30 秒自动刷新' : '') : '等待设备'
 })
 function refresh() {
-  if (autoRefresh.value && !detailsOpen.value && !syncOpen.value && !historyOpen.value && !draftsPending.value) void workspace.scan()
+  if (autoRefresh.value && !detailsOpen.value && !syncOpen.value && !historyOpen.value && !modePrompt.value && !draftsPending.value) void workspace.scan()
 }
 watch(() => state.selectedId, id => {
   peers.value = []
@@ -178,7 +193,9 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); cl
       <NCard v-if="selected" class="device-summary" content-class="summary-content" content-style="padding: var(--summary-padding)" size="small" :bordered="false">
         <div class="summary-identity"><div class="device-emblem"><BrandIcon :vendor="selected.vendor"/></div><div class="identity-copy">
           <h1 :title="selected.name">{{ label(selected) }}</h1>
-          <div class="summary-meta"><NTag size="small" :type="selected.status === 'online' && !state.stale ? 'success' : 'warning'" :bordered="false">{{ state.stale ? '待读取' : statusLabel(selected) }}</NTag><NText depth="3" class="connection-label">{{ vendorNames[selected.vendor] }} · {{ selected.connection }}</NText></div>
+          <div class="summary-meta"><NTag size="small" :type="selected.status === 'online' && !state.stale ? 'success' : 'warning'" :bordered="false">{{ state.stale ? '待读取' : statusLabel(selected) }}</NTag><NText depth="3" class="connection-label">{{ vendorNames[selected.vendor] }} · {{ selected.connection }}</NText>
+            <NButton v-if="selected.capabilities.controlMode" size="tiny" secondary type="primary" :disabled="noWrite" @click="modePrompt = true">{{ onboard ? '板载模式' : '主机模式' }} · 切换</NButton>
+          </div>
         </div></div>
         <div class="summary-battery">
           <div class="battery-heading"><NText depth="3" class="secondary-text">剩余电量</NText><NText class="battery-value">{{ selected.capabilities.battery && battery?.hasValue ? battery.value : '未知' }}<span v-if="selected.capabilities.battery && battery?.hasValue">{{ battery.unit }}</span></NText></div>
@@ -199,10 +216,10 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); cl
                 <NInput :value="dpiX" :disabled="noWrite || !!dpiBlocked" :maxlength="5" :status="dpiDirty && dpiValidation.error ? 'error' : undefined" :input-props="{ id: 'dpi-x', inputmode: 'numeric', 'aria-label': linked ? '目标 DPI' : 'X 轴 DPI', 'aria-describedby': 'dpi-range' }" placeholder="输入 DPI" @update:value="updateX"><template v-if="!linked" #prefix>X</template></NInput>
                 <NInput v-if="!linked" :value="dpiY" :disabled="noWrite || !!dpiBlocked" :maxlength="5" :status="dpiDirty && dpiValidation.error ? 'error' : undefined" :input-props="{ id: 'dpi-y', inputmode: 'numeric', 'aria-label': 'Y 轴 DPI', 'aria-describedby': 'dpi-range' }" placeholder="Y 轴 DPI" @update:value="updateY"><template #prefix>Y</template></NInput>
               </div>
-              <div class="preset-row" aria-label="常用 DPI"><NButton v-for="preset in presets" :key="preset" size="tiny" :type="dpiX === String(preset) ? 'primary' : 'default'" :secondary="dpiX === String(preset)" :disabled="noWrite || !!dpiBlocked" @click="choosePreset(preset)">{{ preset }}</NButton></div>
+              <div class="preset-row" :class="{ crowded: presets.length > 4 }" aria-label="常用 DPI"><NButton v-for="preset in presets" :key="preset" size="tiny" :type="dpiX === String(preset) ? 'primary' : 'default'" :secondary="dpiX === String(preset)" :disabled="noWrite || !!dpiBlocked" @click="choosePreset(preset)">{{ preset }}</NButton></div>
               <div class="range-row"><NText id="dpi-range" depth="3" class="secondary-text ellipsis">{{ selected.capabilities.dpiRanges.length ? formatDPIRanges(selected.capabilities.dpiRanges) : '未提供 DPI 范围' }}{{ !linked ? ' · Y 轴单独校验' : '' }}</NText><NButton v-if="selected.capabilities.dpiRanges.length" text size="tiny" aria-label="查看完整 DPI 范围" @click="showDPIRanges"><NIcon :component="InfoCircle" :size="15"/></NButton></div>
             </div>
-            <div class="panel-footer"><NButton v-if="dpiIssue" text type="warning" size="tiny" class="single-line-button" @click="showText('DPI 状态', dpiIssue)"><span class="ellipsis">{{ dpiIssue }}</span><template #icon><NIcon :component="AlertCircle"/></template></NButton><NText v-else depth="3" class="secondary-text">{{ dpiSame ? '已是当前值' : '设置后读回确认' }}</NText><NButton attr-type="submit" type="primary" size="small" :loading="state.busy === 'dpi'" :disabled="noWrite || !dpiValidation.value || dpiSame">{{ syncing ? '同步 ' + (peers.length + 1) + ' 台' : '应用 DPI' }}</NButton></div>
+            <div class="panel-footer"><NButton v-if="dpiIssue" text type="warning" size="tiny" class="single-line-button" @click="showText('DPI 状态', dpiIssue)"><span class="ellipsis">{{ dpiIssue }}</span><template #icon><NIcon :component="AlertCircle"/></template></NButton><NText v-else depth="3" class="secondary-text">{{ dpiSame ? '已是当前值' : selected.capabilities.dpiStages ? (presets.includes(Number(dpiX)) ? '切换已有档位' : '将修改当前档位') : onboard ? '切换已有档位' : '设置后读回确认' }}</NText><NButton attr-type="submit" type="primary" size="small" :loading="state.busy === 'dpi'" :disabled="noWrite || !dpiValidation.value || dpiSame">{{ syncing ? '同步 ' + (peers.length + 1) + ' 台' : '应用 DPI' }}</NButton></div>
           </form>
         </NCard>
         <NCard class="control-panel" content-class="control-panel-content" content-style="padding: var(--control-padding)" size="small" :bordered="false">
@@ -233,6 +250,12 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); cl
         </div>
       </footer>
     </main>
+    <NModal v-model:show="modePrompt" preset="card" size="small" class="text-viewer" :title="onboard ? '切换到主机模式？' : '切换回板载模式？'" :bordered="false">
+      <p v-if="onboard">当前可以直接选择已有档位。切换到主机模式后可输入自定义 DPI，板载按键和回报率设置可能暂时不生效。切回板载模式会重新加载鼠标中的配置。</p>
+      <p v-else>将恢复鼠标中的板载参数，主机模式下设置的 DPI 可能不再生效。</p>
+      <p>只切换当前鼠标的控制模式，不改写板载配置。切换后将清除未提交的输入并关闭多设备同步。</p>
+      <template #footer><div class="viewer-footer"><NButton @click="modePrompt = false">取消</NButton><NButton type="primary" :disabled="noWrite" @click="switchMode">确认切换</NButton></div></template>
+    </NModal>
     <DeviceDetails v-if="selected" v-model:open="detailsOpen" :device="selected" :updated-at="updatedAt" :stale="state.stale"/>
     <NModal v-model:show="syncOpen" preset="card" size="small" title="多设备 DPI 同步" class="sync-dialog" :bordered="false">
       <strong>当前设备 · {{ selected && label(selected) }}</strong>

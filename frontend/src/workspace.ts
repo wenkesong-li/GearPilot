@@ -4,23 +4,28 @@ import type { MouseAPI, MouseDevice, Mutation, Snapshot, ProfileValues } from '.
 export interface WorkspaceState {
   snapshot: Snapshot | null
   selectedId: string | null
-  busy: '' | 'scan' | 'dpi' | 'rate' | 'restore'
+  busy: '' | 'scan' | 'dpi' | 'rate' | 'restore' | 'mode'
   error: string
   notice: string
   stale: boolean
   deviceUpdatedAt: Record<string, string>
 }
-export function createWorkspace(api: Pick<MouseAPI, 'scan' | 'setDPI' | 'setRate' | 'restoreProfile' | 'dispose'>) {
+export function createWorkspace(api: Pick<MouseAPI, 'scan' | 'setMode' | 'setDPI' | 'setRate' | 'restoreProfile' | 'dispose'>) {
   const state = reactive<WorkspaceState>({ snapshot: null, selectedId: null, busy: '', error: '', notice: '', stale: false, deviceUpdatedAt: {} })
   let generation = 0, closed = false
   const selected = (): MouseDevice | null => state.snapshot?.devices.find(d => d.id === state.selectedId) ?? null
   const errorMessage = (error: unknown): string => error instanceof Error ? error.message : '设备操作未完成，请刷新后重试。'
-  async function scan(): Promise<void> {
+  async function scan(mode?: 'host' | 'onboard'): Promise<void> {
     if (closed || state.busy) return
     const current = ++generation
-    state.busy = 'scan'; state.error = ''; state.notice = ''
+    state.busy = mode ? 'mode' : 'scan'; state.error = ''; state.notice = ''
     try {
-      const snapshot = await api.scan()
+      const device = selected()
+      let snapshot: Snapshot
+      if (mode) {
+        if (!api.setMode || !device?.capabilities.controlMode || state.stale) throw new Error('当前无法切换控制模式。')
+        snapshot = await api.setMode(device.id, mode)
+      } else snapshot = await api.scan()
       if (closed || current !== generation) return
       state.snapshot = snapshot
       state.stale = false
@@ -86,7 +91,7 @@ export function createWorkspace(api: Pick<MouseAPI, 'scan' | 'setDPI' | 'setRate
     }, targets)
   }
   return {
-    state, selected, scan,
+    state, selected, scan: () => scan(), setMode: (mode: 'host' | 'onboard') => scan(mode),
     select(id: string): void { if (state.snapshot?.devices.some(d => d.id === id)) state.selectedId = id },
     applyDPI,
     applyRate(rate: number): Promise<boolean> { return mutate('rate', id => api.setRate(id, rate)) },

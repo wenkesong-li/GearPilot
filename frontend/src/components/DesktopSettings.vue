@@ -39,9 +39,9 @@ const pages = ['常规', '外观', '系统托盘', '任务栏', '软件更新', 
 const page = ref<typeof pages[number]>('常规')
 const brands = [
   { vendor: 'razer', title: 'Razer', note: '毒蝰、炼狱蝰蛇、巴塞利斯蛇等。电量、DPI 和回报率因型号而异。' },
-  { vendor: 'logitech', title: 'Logitech', note: 'GPW 至 GPW5（PRO X2 SUPERSTRIKE）、G502、G703 等。可调参数取决于 HID++ 接口和板载模式。' },
+  { vendor: 'logitech', title: 'Logitech', note: 'GPW 至 GPW5（PRO X2 SUPERSTRIKE）、G502、G703 等。GPW2 支持板载切档和主机模式。' },
   { vendor: 'mchose', title: 'MCHOSE', note: 'A7 Pro、A7 V2 / V3、L7、K7 等部分型号可读电量、DPI 和回报率。部分 A5、G3 仅可读电量。' },
-  { vendor: 'vgn', title: 'VGN', note: '蜻蜓 F1、F2、3、King 等部分型号可读电量。F2 Master+ 还可读 DPI 和回报率。' },
+  { vendor: 'vgn', title: 'VGN', note: '蜻蜓 F1 Pro 支持切档和自定义 DPI。F2 Master+ 可读 DPI 和回报率。蜻蜓 3、King 等部分型号可读电量。' },
   { vendor: 'vxe', title: 'VXE', note: 'R1、R1 Pro / Pro Max、MAD R 等部分型号可读电量。' },
   { vendor: 'atk', title: 'ATK', note: 'F1、X1、A9 和部分 NANO 接收器可读电量。' },
   { vendor: 'steelseries', title: 'SteelSeries', note: 'Aerox、Prime 和 Rival 部分型号可读电量和充电状态。' },

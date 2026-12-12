@@ -2,6 +2,8 @@ export const vendorNames = { razer: '雷蛇', logitech: '罗技', mchose: '迈�
 export type Vendor = keyof typeof vendorNames
 export interface DPIRange { min: number; max: number; step: number }
 export interface Capabilities {
+  controlMode?: 'host' | 'onboard'
+  dpiStages?: number[]
   battery: boolean
   dpiRanges: DPIRange[]
   separateAxes: boolean
@@ -62,6 +64,7 @@ export interface MouseAPI {
   history?(deviceId: string, action: ProfileAction, profile?: ProfileValues, note?: string): Promise<MouseProfile[]>
   restoreProfile?(deviceId: string, profile: ProfileValues): Promise<Mutation>
   shell?(action: ShellCommand, preferences?: Preferences, deviceId?: string): Promise<unknown>
+  setMode?(deviceId: string, mode: 'host' | 'onboard'): Promise<Snapshot>
   scan(): Promise<Snapshot>
   setDPI(deviceId: string, x: number, y: number): Promise<Mutation>
   setRate(deviceId: string, rate: number): Promise<Mutation>
@@ -70,6 +73,7 @@ export interface MouseAPI {
 export type MouseRequest =
   | { id: string; action: ProfileAction | 'restoreProfile'; deviceId: string; profile?: ProfileValues & { note?: string } }
   | { id: string; action: ShellCommand; preferences?: Preferences; deviceId?: string }
+  | { id: string; action: 'hostMode' | 'onboardMode'; deviceId: string }
   | { id: string; action: 'scan' }
   | { id: string; action: 'setDPI'; deviceId: string; x: number; y: number }
   | { id: string; action: 'setRate'; deviceId: string; rate: number }

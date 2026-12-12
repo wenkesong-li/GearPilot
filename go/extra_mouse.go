@@ -222,7 +222,11 @@ func validExtraQuery(protocol mouseProtocol, q []byte) bool {
 	if len(q) > 0 && bytes.Equal(q, batteryQuery(protocol)) {
 		return true
 	}
-	if protocol != compXF2 || len(q) != 17 || q[0] != 8 || q[1] != 8 || q[2] != 0 || q[3] != 0 || sumBytes(q) != 0x55 {
+	return protocol == compXF2 && validCompXRead(q)
+}
+
+func validCompXRead(q []byte) bool {
+	if len(q) != 17 || q[0] != 8 || q[1] != 8 || q[2] != 0 || q[3] != 0 || sumBytes(q) != 0x55 {
 		return false
 	}
 	if !bytes.Equal(q[6:16], make([]byte, 10)) {

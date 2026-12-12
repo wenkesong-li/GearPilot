@@ -1343,6 +1343,17 @@ https://github.com/OpenMouse-Project/mouse-protocol/blob/main/docs/mchose-protoc
 https://github.com/alexfrih/mchose-linux/blob/main/PROTOCOL.md
 https://github.com/HeyOkay/HaloBattery/blob/main/docs/protocols.md
 
+GPW2 HID++ mode and active DPI index, onboard layout
+https://github.com/libratbag/libratbag/blob/b8d4d3ca1f4d6b23c664ffee2888b8eb669bee21/src/hidpp20.c
+https://github.com/OpenMouse-Project/mouse-protocol/blob/24c15827a5b1f726a299631e7a683744cf9b7290/docs/logitech-onboard-profiles.md
+
+VGN F1 Pro active stage, register layout and PAW3395 DPI encoding
+https://github.com/AisKillaZz/VGN-DragonflyF1ProMax-TrayMenu/blob/7c766d93b19be3f3a4bab1b6b0135e4b9d56f59e/VgnHidProtocol.cs
+https://github.com/OpenMouse-Project/mouse-protocol/blob/24c15827a5b1f726a299631e7a683744cf9b7290/src/drivers/atk/device-catalog.generated.ts
+https://github.com/OpenMouse-Project/mouse-protocol/blob/24c15827a5b1f726a299631e7a683744cf9b7290/src/atk/index.ts
+https://github.com/OpenMouse-Project/mouse-protocol/blob/24c15827a5b1f726a299631e7a683744cf9b7290/src/drivers/atk/hid.ts
+https://vgnlab.com/blogs/guides/how-to-use-vgn-hub-mouse-settings
+
 VGN, ATK, VXE and MCHOSE USB battery protocols
 https://github.com/zerobeyondlogic/vgn-battery
 https://github.com/ferloom/Wireless-Device-Battery-Monitor/tree/main/src/drivers

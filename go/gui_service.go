@@ -56,6 +56,8 @@ type guiDPIRange struct {
 	Step int `json:"step"`
 }
 type guiCapabilities struct {
+	DPIStages     []int         `json:"dpiStages,omitempty"`
+	ControlMode   string        `json:"controlMode,omitempty"`
 	Battery       bool          `json:"battery"`
 	DPIRanges     []guiDPIRange `json:"dpiRanges"`
 	SeparateAxes  bool          `json:"separateAxes"`
@@ -225,7 +227,7 @@ func guiInt(value int) *int { return &value }
 func guiReadDevice(d device) guiDevice {
 	r := readMouse(d)
 	f := deviceFeatures(d)
-	cap := guiCapabilities{Battery: f.Battery, DPIRanges: make([]guiDPIRange, 0, len(f.DPIRanges)), SeparateAxes: f.SeparateAxes, PollRates: append([]int{}, f.PollRates...), DPIReadOnly: f.DPIReadOnly, RateReadOnly: f.RateReadOnly, BatteryReason: f.BatteryReason, DPIReason: f.DPIReason, RateReason: f.RateReason}
+	cap := guiCapabilities{DPIStages: f.DPIStages, ControlMode: f.ControlMode, Battery: f.Battery, DPIRanges: make([]guiDPIRange, 0, len(f.DPIRanges)), SeparateAxes: f.SeparateAxes, PollRates: append([]int{}, f.PollRates...), DPIReadOnly: f.DPIReadOnly, RateReadOnly: f.RateReadOnly, BatteryReason: f.BatteryReason, DPIReason: f.DPIReason, RateReason: f.RateReason}
 	for _, v := range f.DPIRanges {
 		cap.DPIRanges = append(cap.DPIRanges, guiDPIRange{v.Min, v.Max, v.Step})
 	}

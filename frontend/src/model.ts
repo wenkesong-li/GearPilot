@@ -14,7 +14,7 @@ export function validateDPIInput(d: MouseDevice, xText: string, yText: string, l
   if (c.dpiReadOnly || c.dpiRanges.length === 0) return { value: null, error: c.dpiReason || '当前设备未提供 DPI 设置。' }
   const x = integer(xText), y = linked || !c.separateAxes ? x : integer(yText)
   if (x === null || y === null) return { value: null, error: '请输入完整的正整数 DPI。' }
-  if (!inDPIRanges(x, c.dpiRanges)) return { value: null, error: 'DPI 不在设备允许的范围内，或不符合步长。' }
+  if (!inDPIRanges(x, c.dpiRanges)) return { value: null, error: c.controlMode === 'onboard' ? '自定义 DPI 请切换到主机模式' : 'DPI 不在设备允许的范围内，或不符合步长。' }
   // 部分设备的 Y 轴范围独立；原生后端使用它实际读取的 Y 轴能力再次校验。
   if (!linked && c.separateAxes && y < 1) return { value: null, error: '请输入 Y 轴 DPI。' }
   return { value: { x, y }, error: '' }

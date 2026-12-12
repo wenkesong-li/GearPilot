@@ -14,6 +14,8 @@ function isDevice(value: unknown): value is MouseDevice {
   const b = value.battery, d = value.dpi, r = value.rate, c = value.capabilities
   return typeof value.vendor === 'string' && Object.prototype.hasOwnProperty.call(vendorNames, value.vendor)
     && ['online', 'unavailable', 'identified'].includes(String(value.status))
+    && (c.dpiStages === undefined || (Array.isArray(c.dpiStages) && c.dpiStages.length <= 6 && c.dpiStages.every(d => integer(d, 100, 26000))))
+    && (c.controlMode === undefined || c.controlMode === 'host' || c.controlMode === 'onboard')
     && integer(value.vid, 0, 65535) && integer(value.pid, 0, 65535)
     && nullableInteger(b.percent, 0, 100) && nullableInteger(b.voltageMV, 1)
     && (b.charging === null || typeof b.charging === 'boolean') && strings(b, ['level', 'chargeText', 'error'])
@@ -79,6 +81,13 @@ export class NativeMouseAPI implements MouseAPI {
   }
   shell(action: ShellCommand, preferences?: Preferences, deviceId?: string): Promise<unknown> {
     return this.request({ action, preferences, deviceId })
+  }
+  async setMode(deviceId: string, mode: 'host' | 'onboard'): Promise<Snapshot> {
+    const value = await this.request({ action: mode === 'host' ? 'hostMode' : 'onboardMode', deviceId })
+    if (!isSnapshot(value) || !value.devices.some(d => d.id === deviceId && d.capabilities.controlMode === mode)) {
+      throw new Error('控制模式未能读回确认，请刷新。')
+    }
+    return value
   }
   async scan(): Promise<Snapshot> {
     const value = await this.request({ action: 'scan' })

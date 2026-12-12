@@ -91,6 +91,9 @@ func probeLogitechGroup(g *logitechHIDGroup, receiver receiverInfo, isReceiver b
 			id += "#id=" + m.Identity
 		}
 		name := m.gamingName(g.pid, pairing.WPID)
+		if name == logitechWiredNames[0xc094] {
+			m.prepareGPW2()
+		}
 		if name == logitechWiredNames[0xc0a8] {
 			m.prepareGPW5()
 		}

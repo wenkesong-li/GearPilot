@@ -23,6 +23,14 @@ The GUI requires [Microsoft Edge WebView2 Runtime](https://developer.microsoft.c
 
 ## New in 5.1
 
+### Logitech GPW2 and VGN Dragonfly F1 Pro DPI
+
+- **PRO X SUPERLIGHT (GPW2)** shows the active onboard profile’s actual DPI stages. Select an existing stage and apply without rewriting onboard memory. To enter another value, click **板载模式 · 切换** under the mouse name, confirm host mode and apply the new DPI. Returning to onboard mode reloads the stored configuration. Sync and restore never switch modes automatically.
+- **Dragonfly F1 Pro** supports wired `3554:F502` and receiver `3554:F503` interfaces when the stage table passes validation. Existing values select a stage. **Other values replace the active stage** in 50 DPI steps from 100 to 26000 with equal axes. This also applies to sync and restore. Close VGN HUB before editing. If stage validation fails, battery reporting remains independent.
+- **Validation** covered read-only access to a wired GPW2, including its mode, active index and five stages. Writes for both devices were simulated. No F1 Pro was connected. See the [protocol sources](docs/THIRD_PARTY_NOTICES.txt). The linked 5.0 protocol guides predate these changes.
+
+![GPW2 profile stages and mode control](docs/images/gpw2.png)
+
 ### Software updates
 
 Users of 5.0.0 and earlier need to download 5.1.0 manually once. Afterwards, open **应用设置 → 软件更新** (Settings → Software updates) and choose **检查更新** (Check for updates). Read the release notes, download the update, then choose **安装并重启应用** (Install and restart). Save your preferences and finish pending device edits first.
@@ -48,7 +56,7 @@ The two pages have independent controls. To keep the battery bar when closing to
 | Razer | 127 USB product IDs across mice and receivers. Battery, DPI and polling capabilities vary. Naga V3 Pro and Basilisk V4 HyperSpeed have new read-only USB support. |
 | Logitech | HID++ discovery for GPW generations 1–5, G-series, MX and compatible trackballs. PRO X2 SUPERSTRIKE (GPW5) supports read-only USB and LIGHTSPEED queries, including selected onboard profile data. |
 | MCHOSE | Original A7 Pro, A7 V2 and V3 variants, and selected A5, K7, L7, M7, G3, G7 and V7 models. Battery, DPI and rate are read-only where available. |
-| VGN | Selected Dragonfly F1, F2, 3 and King variants report battery. F2 Master+ can also report DPI and rate. |
+| VGN | F1 Pro has experimental DPI controls. Selected Dragonfly F1, F2, 3 and King variants report battery. F2 Master+ can also report DPI and rate. |
 | VXE and ATK | Battery queries for selected R1, MAD R, F1, X1 and A9 devices and NANO receivers. |
 | SteelSeries | Battery and charging on selected Aerox, Prime and Rival devices. |
 

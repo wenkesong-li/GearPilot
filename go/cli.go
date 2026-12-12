@@ -144,7 +144,8 @@ ID 可从 -details 输出复制；只匹配完整 ID，不按型号或编号猜�
 
 支持 Windows 10 / 11 x64，覆盖雷蛇、罗技、迈从、VGN 蜻蜓、VXE、ATK 和赛睿的部分鼠标与接收器。
 罗技通过 HID++ 动态探测电量、DPI、回报率；部分型号或连接方式只提供部分功能。
-GPW5、迈从 A7 Pro 与 VGN 蜻蜓 F2 Master+ 提供实验性读取。只读型号无法修改参数。
+GPW2 板载模式支持切换现有 DPI 档位，自定义 DPI 需在桌面版切换到主机模式。
+蜻蜓 F1 Pro 可切换 DPI，未保存的数值会修改当前档位。GPW5、迈从 A7 Pro 与 VGN 蜻蜓 F2 Master+ 提供实验性读取。只读型号无法修改参数。
 USB、无线接收器与可访问的蓝牙接口依型号而定，不代表全系真机认证。
 未适配或读取失败会说明原因，不会把未知状态显示为 0。
 `, version)
@@ -453,7 +454,7 @@ func printSupported(w io.Writer) {
 		fmt.Fprintf(w, "  %04X  %s\n", value, displayName(m.Name))
 	}
 	fmt.Fprintln(w, "  共用接收器：1014 / 1018 / 1016；须有效响应确认鼠标型号。\n  电量、当前 DPI 与回报率只读，尚无真机验证。")
-	fmt.Fprintln(w, "\n其他迈从、VGN 蜻蜓、VXE 与 ATK · 实验性只读（按接口查询电量，部分型号可读 DPI 与回报率）")
+	fmt.Fprintln(w, "\n其他迈从、VGN 蜻蜓、VXE 与 ATK · 实验性支持（蜻蜓 F1 Pro 可改 DPI，其他型号按接口只读）")
 	var list []string
 	for key, p := range extraMice {
 		list = append(list, fmt.Sprintf("  %04X:%04X  %s", key.vid, key.pid, displayName(p.name)))
