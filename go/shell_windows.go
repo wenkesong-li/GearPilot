@@ -22,7 +22,7 @@ const (
 type desktopShell struct {
 	prefs                                       preferences
 	monitor                                     batteryMonitor
-	ready, added, exiting                       bool
+	ready, added, exiting, removed              bool
 	icon, number, taskbarCreated, buttonCreated uintptr
 	taskbar                                     unsafe.Pointer
 }
@@ -128,7 +128,10 @@ func (w *desktopWindow) releaseShell() {
 	s := &w.shell
 	s.ready = false
 	desktopUser32.NewProc("KillTimer").Call(w.hwnd, refreshTimer)
-	w.notify(2, &notifyData{})
+	w.updates.close()
+	if s.added {
+		w.notify(2, &notifyData{})
+	}
 	if s.taskbar != nil {
 		desktopCOM(s.taskbar, 2)
 	}
@@ -141,10 +144,20 @@ func (w *desktopWindow) shellRequest(r desktopRequest) bool {
 	reply := desktopReply{ID: r.ID, Result: true}
 	s := &w.shell
 	switch r.Action {
-	case "openAuthor":
-		const homepage = "https://github.com/wenkesong-li"
+	case "updateStatus", "checkUpdate", "downloadUpdate", "cancelUpdate", "installUpdate":
+		result, err := w.updateCommand(r.Action)
+		if err != nil {
+			reply.Error = err.Error()
+		} else {
+			reply.Result = result
+		}
+	case "openAuthor", "openReleases":
+		homepage := "https://github.com/wenkesong-li"
+		if r.Action == "openReleases" {
+			homepage = releasesURL
+		}
 		if err := windows.ShellExecute(windows.Handle(w.hwnd), desktopText("open"), desktopText(homepage), nil, nil, windows.SW_SHOWNORMAL); err != nil {
-			reply.Error = fmt.Sprintf("无法打开 GitHub 主页：%v", err)
+			reply.Error = fmt.Sprintf("无法打开 GitHub 页面：%v", err)
 		}
 	case "preferences":
 		reply.Result = s.prefs
@@ -159,7 +172,7 @@ func (w *desktopWindow) shellRequest(r desktopRequest) bool {
 		s.monitor.selected = r.DeviceID
 		w.renderBattery()
 	case "minimize":
-		desktopUser32.NewProc("ShowWindow").Call(w.hwnd, 6)
+		w.minimize()
 	case "hide":
 		w.hide()
 	case "exit":
@@ -194,15 +207,28 @@ func (w *desktopWindow) trackResult(reply desktopReply) {
 	}
 }
 
+func (w *desktopWindow) minimize() {
+	if !w.shell.prefs.Taskbar && w.shell.added {
+		w.hide()
+		return
+	}
+	desktopUser32.NewProc("ShowWindow").Call(w.hwnd, 6)
+	w.renderBattery()
+}
+
 func (w *desktopWindow) hide() {
-	if !w.shell.added {
+	s := &w.shell
+	if s.prefs.Tray && !s.added {
 		w.renderBattery()
 	}
-	mode := uintptr(0)
-	if !w.shell.added {
-		mode = 6
+	// Windows 的原生角标与进度条必须绑定一个任务栏按钮。
+	// SW_SHOWMINNOACTIVE 收起窗口并保留按钮，登录启动时也不抢焦点。
+	if s.prefs.keepButton(s.added) {
+		desktopUser32.NewProc("ShowWindow").Call(w.hwnd, 7)
+		w.renderBattery()
+	} else {
+		desktopUser32.NewProc("ShowWindow").Call(w.hwnd, 0)
 	}
-	desktopUser32.NewProc("ShowWindow").Call(w.hwnd, mode)
 }
 func (w *desktopWindow) exit() {
 	w.shell.exiting = true
@@ -214,12 +240,17 @@ func (w *desktopWindow) shellEvent(msg uint32, wp, lp uintptr) bool {
 		return false
 	}
 	switch {
+	case msg == updateReady:
+		w.finishHandoff()
 	case msg == 0x10 && !s.exiting:
+		if w.updates.installing() {
+			return true
+		}
 		switch s.prefs.Close {
 		case "exit":
 			return false
 		case "minimize":
-			desktopUser32.NewProc("ShowWindow").Call(w.hwnd, 6)
+			w.minimize()
 		case "tray":
 			w.hide()
 		default:
@@ -235,19 +266,20 @@ func (w *desktopWindow) shellEvent(msg uint32, wp, lp uintptr) bool {
 			w.trayMenu()
 		}
 	case msg == 0x113 && wp == refreshTimer:
-		if !s.added {
+		if s.prefs.Tray && !s.added {
 			w.renderBattery()
 		}
 		if s.prefs.Refresh && !w.busy.Load() && w.boundary.Trusted() {
 			w.view.Eval("window.dispatchEvent(new Event('mouse:refresh'))")
 		}
 	case msg != 0 && uintptr(msg) == s.taskbarCreated:
-		s.added = false
+		s.added, s.removed = false, false
 		w.renderBattery()
-		if !s.added {
+		if s.prefs.Tray && !s.added {
 			restoreWindow(w.hwnd)
 		}
 	case msg != 0 && uintptr(msg) == s.buttonCreated:
+		s.removed = false
 		w.renderBattery()
 	default:
 		return false

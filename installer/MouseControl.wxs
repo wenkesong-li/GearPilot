@@ -22,6 +22,7 @@
           <Directory Id="INSTALLDIR" Name="MouseControl">
             <Component Id="DesktopApp" Guid="86E9B7CD-E6A7-4220-B2B0-112893902398" Win64="yes">
               <RegistryValue Root="HKCU" Key="Software\MouseControl" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+              <RegistryValue Root="HKCU" Key="Software\MouseControl" Name="InstallDir" Type="string" Value="[INSTALLDIR]" />
               <File Id="App" Source="dist\MouseControl.exe" Checksum="yes">
                 <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Mouse Control" WorkingDirectory="INSTALLDIR" Icon="AppIcon.ico" Advertise="no" />
               </File>

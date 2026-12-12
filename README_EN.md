@@ -1,4 +1,4 @@
-# Mouse Control 5.0.0
+# Mouse Control 5.1.0
 
 [简体中文](README.md) · **English** · [Published builds](https://github.com/wenkesong-li/mouse-control/releases) · [Device catalog](docs/COMPATIBILITY.md) · [Report a problem](https://github.com/wenkesong-li/mouse-control/issues/new?template=bug_report.yml)
 
@@ -6,22 +6,42 @@ Check mouse battery, DPI and polling rate on Windows. The system tray and taskba
 
 ![Light layout with five devices, battery level, sensitivity and polling rate](docs/images/overview.png)
 
-The desktop UI is in Chinese. Screenshots show the 5.0.0 preview with sample data. Open **设备详情** (Device details) to check what your mouse actually reports.
+The desktop UI is in Chinese. Screenshots show the 5.1.0 preview with sample data. Open **设备详情** (Device details) to check what your mouse actually reports.
 
 ## Install or upgrade
 
-Use Windows 10 or 11 x64. Exit the previous version from the tray before upgrading. Look for the version tag on the release page. The files built for 5.0.0 are listed below.
+Use Windows 10 or 11 x64. Exit the previous version from the tray before upgrading. Look for the version tag on the release page. The files built for 5.1.0 are listed below.
 
 | File | Purpose |
 | --- | --- |
-| `MouseControl-5.0.0-windows-x64.msi` | Per-user installation with a Start menu shortcut. |
-| `MouseControl-5.0.0-windows-x64.zip` | Portable desktop build. Extract it and run `MouseControl.exe`. |
-| `RazerBattery-5.0.0-windows-x64.zip` | Multi-brand CLI with its original executable name. |
+| `MouseControl-5.1.0-windows-x64.msi` | Per-user installation with a Start menu shortcut. |
+| `MouseControl-5.1.0-windows-x64.zip` | Portable desktop build. Extract it and run `MouseControl.exe`. |
+| `RazerBattery-5.1.0-windows-x64.zip` | Multi-brand CLI with its original executable name. |
 | `SHA256SUMS.txt` | Checksums for the MSI, both archives and third-party notices. |
 
 The GUI requires [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Fonts and UI assets are embedded. Go, Node.js and Python are only needed for development.
 
-## Device support in 5.0
+## New in 5.1
+
+### Software updates
+
+Users of 5.0.0 and earlier need to download 5.1.0 manually once. Afterwards, open **应用设置 → 软件更新** (Settings → Software updates) and choose **检查更新** (Check for updates). Read the release notes, download the update, then choose **安装并重启应用** (Install and restart). Save your preferences and finish pending device edits first.
+
+- Startup checks are off by default. When enabled, the app checks GitHub for stable releases and marks Settings when an update is available. The request includes no device IDs, model names or profiles.
+- The app selects the MSI or portable ZIP based on the running copy. It checks the GitHub asset digests and `SHA256SUMS.txt` before installation. You can cancel a download. Closing the app discards the download.
+- Portable updates require a writable directory. If file replacement or process launch fails, the app attempts to restore the old files. Windows Installer handles MSI upgrades. CLI updates are manual.
+
+![Software update settings](docs/images/updates.png)
+
+### System tray and taskbar
+
+| System tray | Taskbar |
+| --- | --- |
+| ![Tray number and alerts](docs/images/tray.png) | ![Taskbar button, badge and battery bar](docs/images/battery.png) |
+
+The two pages have independent controls. To keep the battery bar when closing to the tray or starting at login, enable **任务栏 → 收起后保留任务栏按钮** and the bar or badge. The window stays minimized. Click its button to restore it. At least one entry remains available. Disabling the tray also disables tray notifications. The taskbar requests yellow at 20% and red at 10% while discharging. Windows determines the final appearance.
+
+## Device support
 
 | Family | Coverage |
 | --- | --- |
@@ -42,11 +62,9 @@ A product ID can represent a receiver or a cable connection. One model may have 
 2. On a writable mouse, set a DPI or polling rate and use its Apply button. The app checks the device and reads the setting back. Refresh after an uncertain result.
 3. Open **配置历史** (History) to add a note, restore settings or delete a record. Identical combinations merge. Each device retains all named records and its latest 30 unnamed records. Restoring affects only that device.
 4. Open **多设备同步** (Sync) to choose targets for the next DPI changes. The app checks ranges, steps, independent axes and write access. Turn sync off or change the primary device to clear the selection. Polling rate and history restoration remain local to the selected mouse.
-5. Under **应用设置** (Settings), choose startup, automatic refresh, close behavior and battery indicators. Keep the app on the taskbar to see its badge or progress bar. Hiding to the tray removes the taskbar button.
+5. Under **应用设置** (Settings), choose startup, automatic refresh, close behavior and battery indicators. Preview the two indicators separately and save to apply them to the selected mouse.
 
-| Configuration history | Battery display |
-| --- | --- |
-| ![Named settings and restore controls](docs/images/history.png) | ![Tray, taskbar and low-battery settings](docs/images/battery.png) |
+![Named settings and restore controls](docs/images/history.png)
 
 **主题与样式** (Appearance) offers system, light and dark themes, four accent colors and two layouts. Closing the window can minimize it, hide it in the tray or exit. You can save your choice.
 
@@ -80,6 +98,8 @@ For writable devices, select the full ID shown by `-details`. This is required w
 ```
 
 ## Development
+
+For 5.1.0, use `python scripts/release-package.py package --tag v5.1.0 --output dist/release-5.1.0` for the packaging step. The linked build guide uses 5.0.0 as its example.
 
 [Build and packaging](docs/DEVELOPMENT.md) · [Frontend preview](frontend/README.md) · [Browser feasibility](docs/WEB_FEASIBILITY.md) · [Third-party notices](docs/THIRD_PARTY_NOTICES.txt)
 

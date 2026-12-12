@@ -3,23 +3,27 @@ package main
 import "errors"
 
 type preferences struct {
-	Theme      string `json:"theme"`
-	Accent     string `json:"accent"`
-	Style      string `json:"style"`
-	Startup    bool   `json:"startup"`
-	TrayNumber bool   `json:"trayNumber"`
-	Progress   bool   `json:"progress"`
-	Badge      bool   `json:"badge"`
-	Refresh    bool   `json:"refresh"`
-	Threshold  int    `json:"threshold"`
-	Close      string `json:"close"`
+	Theme       string `json:"theme"`
+	Accent      string `json:"accent"`
+	Style       string `json:"style"`
+	Startup     bool   `json:"startup"`
+	Tray        bool   `json:"tray"`
+	Taskbar     bool   `json:"taskbar"`
+	KeepTaskbar bool   `json:"keepTaskbar"`
+	AutoUpdate  bool   `json:"autoUpdate"`
+	TrayNumber  bool   `json:"trayNumber"`
+	Progress    bool   `json:"progress"`
+	Badge       bool   `json:"badge"`
+	Refresh     bool   `json:"refresh"`
+	Threshold   int    `json:"threshold"`
+	Close       string `json:"close"`
 }
 
 func defaultPreferences() preferences {
-	return preferences{Theme: "system", Accent: "ocean", Style: "minimal", TrayNumber: true, Badge: true, Progress: true, Refresh: true, Threshold: 20, Close: "ask"}
+	return preferences{Theme: "system", Accent: "ocean", Style: "minimal", Tray: true, Taskbar: true, TrayNumber: true, Badge: true, Progress: true, Refresh: true, Threshold: 20, Close: "ask"}
 }
 func (p preferences) valid() bool {
-	return (p.Theme == "dark" || p.Theme == "light" || p.Theme == "system") &&
+	return (p.Tray || p.Taskbar) && (p.Theme == "dark" || p.Theme == "light" || p.Theme == "system") &&
 		(p.Accent == "ocean" || p.Accent == "orange" || p.Accent == "violet" || p.Accent == "jade") &&
 		(p.Style == "minimal" || p.Style == "soft") &&
 		(p.Close == "minimize" || p.Close == "ask" || p.Close == "tray" || p.Close == "exit") &&
@@ -30,6 +34,11 @@ func (r desktopRequest) validatePreferences() error {
 		return errors.New("应用设置无效")
 	}
 	return nil
+}
+
+// 至少保留一个可恢复窗口的入口。托盘失效时也保留任务栏按钮。
+func (p preferences) keepButton(trayReady bool) bool {
+	return !trayReady || !p.Tray || (p.Taskbar && p.KeepTaskbar)
 }
 
 type batteryMonitor struct {

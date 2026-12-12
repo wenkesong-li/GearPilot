@@ -3,15 +3,17 @@ import { onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import { NButton, NIcon, NModal, NSwitch, NCheckbox } from 'naive-ui'
 import { Palette, Settings } from '@vicons/tabler'
 import { version } from '../../package.json'
+import { readableNotes, useSoftwareUpdate } from '../softwareUpdate'
+import IndicatorPreview from './IndicatorPreview.vue'
 import BrandIcon from './BrandIcon.vue'
 import { vendorNames } from '../types'
 import { defaults, accents } from '../theme'
 import { Sun, Moon, DeviceDesktop } from '@vicons/tabler'
 import type { MouseAPI, Preferences, MouseDevice, Appearance } from '../types'
 
-const props = defineProps<{ api: MouseAPI; mode: string; devices: MouseDevice[] }>()
+const props = defineProps<{ api: MouseAPI; mode: string; devices: MouseDevice[]; device?: MouseDevice; pending: boolean }>()
 const emit = defineEmits<{ appearance: [value: Appearance]; refresh: [value: boolean]; error: [message: string] }>()
-const saved = ref<Preferences>({ ...defaults, startup: false, trayNumber: true, badge: true, progress: true, threshold: 20, refresh: true, close: 'ask' })
+const saved = ref<Preferences>({ ...defaults, startup: false, tray: true, taskbar: true, keepTaskbar: false, autoUpdate: false, trayNumber: true, badge: true, progress: true, threshold: 20, refresh: true, close: 'ask' })
 const draft = ref({ ...saved.value })
 const open = ref(false), confirm = ref(false), remember = ref(false), saving = ref(false)
 const error = ref('')
@@ -33,7 +35,7 @@ async function visitAuthor(event: MouseEvent) {
   try { await props.api.shell('openAuthor') }
   catch (e) { error.value = String(e) }
 }
-const pages = ['常规', '外观', '电量显示', '支持的品牌', '关于我们'] as const
+const pages = ['常规', '外观', '系统托盘', '任务栏', '软件更新', '支持的品牌', '关于我们'] as const
 const page = ref<typeof pages[number]>('常规')
 const brands = [
   { vendor: 'razer', title: 'Razer', note: '毒蝰、炼狱蝰蛇、巴塞利斯蛇等。电量、DPI 和回报率因型号而异。' },
@@ -44,13 +46,43 @@ const brands = [
   { vendor: 'atk', title: 'ATK', note: 'F1、X1、A9 和部分 NANO 接收器可读电量。' },
   { vendor: 'steelseries', title: 'SteelSeries', note: 'Aerox、Prime 和 Rival 部分型号可读电量和充电状态。' },
 ] as const
-const toggles = [
-  ['startup', '登录 Windows 后启动', '静默启动到系统托盘'],
-  ['refresh', '自动刷新', '每 30 秒读取一次，编辑设备参数时暂停'],
-  ['trayNumber', '托盘显示电量数字', '关闭后显示应用图标，悬停可查看电量'],
-  ['badge', '任务栏数字角标', '在任务栏的应用图标上叠加电量数字'],
-  ['progress', '任务栏底部电量条', '窗口打开或最小化到任务栏时显示，样式由 Windows 决定'],
-] as const
+const { state: update, hasUpdate, progress, requesting, message, run } = useSoftwareUpdate(props.api)
+const toggles = {
+  常规: [
+    ['startup', '登录 Windows 后启动', '按托盘和任务栏设置在后台启动'],
+    ['refresh', '自动刷新', '每 30 秒读取一次，编辑设备参数时暂停'],
+  ],
+  系统托盘: [
+    ['tray', '显示托盘图标', '位于系统时钟旁，单击打开窗口，右击可退出'],
+    ['trayNumber', '用电量数字替代图标', '悬停可查看所选鼠标的名称、电量和充电状态'],
+  ],
+  任务栏: [
+    ['taskbar', '显示任务栏按钮', '单击按钮可恢复窗口，关闭后从系统托盘打开'],
+    ['keepTaskbar', '收起后保留任务栏按钮', '最小化到托盘或登录启动时，任务栏仍保留应用按钮'],
+    ['badge', '数字角标', '在应用图标右下角显示电量百分比'],
+    ['progress', '底部电量条', '未充电时，电量降至 20% 变黄、10% 变红，样式由 Windows 决定'],
+  ],
+} as const
+function toggle(key: typeof toggles[keyof typeof toggles][number][0], value: boolean) {
+  draft.value[key] = value
+  if (key === 'tray' && !value) {
+    draft.value.taskbar = true
+    if (draft.value.close === 'tray') draft.value.close = 'minimize'
+  }
+  if (key === 'taskbar' && !value) {
+    draft.value.tray = true
+    if (draft.value.close === 'minimize') draft.value.close = 'tray'
+  }
+}
+function askInstall() {
+  if (props.pending || saving.value) return
+  if (JSON.stringify(draft.value) !== JSON.stringify(saved.value)) {
+    error.value = '请先保存设置或取消未保存的更改，再安装更新。'
+    return
+  }
+  error.value = ''
+  void run('installUpdate')
+}
 function ask() {
   remember.value = false
   error.value = ''
@@ -62,6 +94,7 @@ onMounted(async () => {
   try {
     saved.value = await props.api.shell('preferences') as Preferences
     emit('refresh', saved.value.refresh)
+    await run(saved.value.autoUpdate ? 'checkUpdate' : 'updateStatus')
   } catch (e) { emit('error', String(e)) }
 })
 onBeforeUnmount(() => window.removeEventListener('mouse:close', ask))
@@ -95,12 +128,12 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
   <NButton text :disabled="mode === 'unavailable'" @click="page = '外观'; draft = { ...saved }; error = ''; open = true">
     <template #icon><NIcon :component="Palette"/></template>主题与样式
   </NButton>
-  <NButton text :disabled="mode === 'unavailable'" @click="page = '常规'; draft = { ...saved }; error = ''; open = true">
-    <template #icon><NIcon :component="Settings"/></template>应用设置
+  <NButton text :disabled="mode === 'unavailable'" @click="page = hasUpdate ? '软件更新' : '常规'; draft = { ...saved }; error = ''; open = true">
+    <template #icon><NIcon :component="Settings"/></template>应用设置<span v-if="hasUpdate" class="update-dot">新版</span>
   </NButton>
   <NModal v-model:show="open" preset="card" title="应用设置" size="small" class="preferences" :bordered="false">
     <div class="sections">
-      <button v-for="item in pages" :key="item" :aria-pressed="item === page" @click="page = item">{{ item }}</button>
+      <button v-for="item in pages" :key="item" :aria-pressed="item === page" @click="page = item; error = ''">{{ item }}</button>
     </div>
     <section v-if="page === '关于我们'" class="about">
       <div class="about-title"><img src="../assets/icon.png" alt="" width="40" height="40">
@@ -143,22 +176,62 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
         </div>
       </div>
     </div>
-    <div v-else class="preferences-list">
-      <div v-for="[key, name, hint] in (page === '常规' ? toggles.slice(0, 2) : toggles.slice(2))" :key="key" class="preference">
-        <div>{{ name }}<small>{{ hint }}</small></div>
-        <NSwitch v-model:value="draft[key]" :aria-label="name"/>
+    <section v-else-if="page === '软件更新'" class="updates">
+      <div class="preference">
+        <div class="about-title"><img src="../assets/icon.png" alt="" width="40" height="40">
+          <div><strong>Mouse Control {{ version }}</strong>
+            <small>{{ update.format === 'msi' ? 'MSI 安装版' : '免安装版' }} · Windows x64</small>
+          </div>
+        </div>
+        <NButton v-if="update.stage === 'checking' || update.stage === 'downloading'" :disabled="requesting" @click="run('cancelUpdate')">取消{{ update.stage === 'checking' ? '检查' : '下载' }}</NButton>
+        <NButton v-else-if="update.stage === 'available'" type="primary" :disabled="requesting" @click="run('downloadUpdate')">下载更新</NButton>
+        <NButton v-else-if="update.stage === 'ready' || update.stage === 'installing'" type="primary" :loading="update.stage === 'installing'" :disabled="pending || requesting" @click="askInstall">安装并重启应用</NButton>
+        <NButton v-else :disabled="!api.shell || requesting" type="primary" @click="run('checkUpdate')">检查更新</NButton>
       </div>
-      <label v-if="page === '电量显示'" class="preference">低电量提醒
-        <select v-model.number="draft.threshold">
+      <div role="status" class="update-status">
+        <span v-if="!api.shell">请在 Windows 桌面版中检查更新。</span>
+        <span v-else-if="update.stage === 'idle'">从 GitHub Releases 获取最新正式版。</span>
+        <span v-else-if="update.stage === 'checking'">正在检查 GitHub 正式版…</span>
+        <span v-else-if="update.stage === 'current'">当前已是最新版本。</span>
+        <span v-else-if="update.stage === 'available'">发现新版本 {{ update.latest }} · {{ (update.total / 1048576).toFixed(1) }} MB</span>
+        <template v-else-if="update.stage === 'downloading'">
+          <span>正在下载 {{ update.latest }} · {{ progress }}%</span>
+          <progress :value="progress" max="100" aria-label="更新下载进度"/>
+        </template>
+        <span v-else-if="update.stage === 'ready'">{{ update.latest }} 已通过 SHA-256 校验。{{ pending ? '请先完成设备操作或清除未提交的参数。' : '安装时将关闭并重新打开应用。' }}</span>
+        <span v-else-if="update.stage === 'installing'">正在准备更新，请稍候…</span>
+        <p v-if="message || update.error" role="alert">{{ message || update.error }}</p>
+      </div>
+      <div v-if="hasUpdate && update.notes" class="release-notes" tabindex="0" aria-label="更新说明">{{ readableNotes(update.notes) }}</div>
+      <div class="preference">
+        <div>启动时自动检查更新<small>仅检查版本，下载和安装前会等待确认</small></div>
+        <NSwitch v-model:value="draft.autoUpdate" aria-label="启动时自动检查更新"/>
+      </div>
+      <div class="update-links">
+        <NButton text type="primary" :disabled="!api.shell || requesting" @click="run('openReleases')">查看 GitHub 发布页 ↗</NButton>
+        <NButton v-if="update.stage === 'available' || update.stage === 'ready'" text :disabled="requesting" @click="run('checkUpdate')">重新检查</NButton>
+      </div>
+    </section>
+    <div v-else class="preferences-list">
+      <IndicatorPreview v-if="page !== '常规'" :prefs="draft" :device="device" :tray-page="page === '系统托盘'"/>
+      <div v-for="[key, name, hint] in toggles[page]" :key="key" class="preference">
+        <div>{{ name }}<small>{{ hint }}</small></div>
+        <NSwitch :value="key === 'keepTaskbar' && !draft.tray ? true : draft[key]" :aria-label="name"
+          :disabled="(key === 'trayNumber' && !draft.tray) || (key === 'keepTaskbar' && !draft.tray) || (['keepTaskbar', 'badge', 'progress'].includes(key) && !draft.taskbar)"
+          @update:value="toggle(key, $event)"/>
+      </div>
+      <label v-if="page === '系统托盘'" class="preference">低电量提醒
+        <select v-model.number="draft.threshold" :disabled="!draft.tray">
           <option :value="0">关闭</option>
           <option v-for="n in [10,20,30]" :key="n" :value="n">{{ n }}% 及以下</option>
         </select>
       </label>
-      <label v-else class="preference">点击关闭按钮时
+      <label v-else-if="page === '常规'" class="preference">点击关闭按钮时
         <select v-model="draft.close">
-          <option value="ask">每次询问</option><option value="minimize">最小化到任务栏</option><option value="tray">最小化到托盘</option><option value="exit">退出程序</option>
+          <option value="ask">每次询问</option><option v-if="draft.taskbar" value="minimize">最小化到任务栏</option><option v-if="draft.tray" value="tray">最小化到托盘</option><option value="exit">退出程序</option>
         </select>
       </label>
+      <small v-if="page !== '常规' && (!draft.tray || !draft.taskbar)">已保留{{ draft.tray ? '系统托盘' : '任务栏' }}入口，确保可以重新打开窗口。</small>
     </div>
     <template #footer>
       <p v-if="error" role="alert">{{ error }}</p>
@@ -166,20 +239,20 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
     </template>
   </NModal>
   <NModal v-model:show="confirm" preset="card" title="关闭鼠标工具" class="preferences" :bordered="false">
-    <p>最小化到任务栏可保留电量条。最小化到托盘会隐藏任务栏按钮，退出将停止监测。</p>
+    <p>{{ !saved.tray ? '窗口将收起到任务栏。' : !saved.taskbar ? '窗口将收起到系统托盘。' : saved.keepTaskbar ? '收起到托盘后仍保留任务栏按钮。' : '最小化到任务栏可保留电量条。最小化到托盘会隐藏任务栏按钮。' }}退出将停止监测。</p>
     <NCheckbox v-model:checked="remember" style="margin-top:16px">记住选择，可在应用设置中更改</NCheckbox>
     <p v-if="error" role="alert">{{ error }}</p>
     <template #footer><div class="dialog-buttons">
       <NButton text @click="confirm = false">取消</NButton>
       <NButton :disabled="saving" @click="apply('exit')">退出程序</NButton>
-      <NButton :disabled="saving" @click="apply('minimize')">最小化到任务栏</NButton>
-      <NButton type="primary" :disabled="saving" @click="apply('tray')">最小化到托盘</NButton>
+      <NButton v-if="saved.taskbar && (!saved.tray || !saved.keepTaskbar)" :disabled="saving" @click="apply('minimize')">最小化到任务栏</NButton>
+      <NButton v-if="saved.tray" type="primary" :disabled="saving" @click="apply('tray')">最小化到托盘</NButton>
     </div></template>
   </NModal>
 </template>
 
 <style scoped>
-:global(.n-card.preferences) { width: 550px; max-height: calc(100vh - 24px); overflow: auto; }
+:global(.n-card.preferences) { width: min(610px, calc(100vw - 28px)); max-height: calc(100vh - 24px); overflow: auto; }
 .preferences-list { display: grid; gap: 12px; }
 .preference, .dialog-buttons { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .dialog-buttons { justify-content:flex-end; }
@@ -194,7 +267,7 @@ select { color:var(--mc-ink); background:var(--mc-rail); border:1px solid var(--
 .about dt { color:var(--mc-muted); }
 .about dd { margin:0; user-select:text; }
 .about a { color:var(--mc-accent); text-underline-offset:3px; }
-.sections { display:flex; gap:18px; border-bottom:1px solid var(--mc-line); margin-bottom:12px; }
+.sections { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; border-bottom:1px solid var(--mc-line); margin-bottom:12px; }
 .sections button { background:none; color:var(--mc-muted); border:0; padding:4px 2px 10px; font:inherit; cursor:pointer; }
 .sections button[aria-pressed=true] { color:var(--mc-ink); box-shadow:inset 0 -2px var(--mc-accent); }
 .brand-list { max-height:clamp(180px, 100vh - 205px, 540px); overflow-y:auto; scrollbar-gutter:stable; }
@@ -218,4 +291,21 @@ select { color:var(--mc-ink); background:var(--mc-rail); border:1px solid var(--
 .sample i + i { border-left:1px solid var(--mc-border); }
 .sample.soft { gap:2px; padding:2px; border-radius:6px; }
 .sample.soft i { border:1px solid var(--mc-border); border-radius:4px; }
+.updates { display:grid; gap:16px; padding-top:6px; }
+.update-status { font-size:13px; background:var(--mc-rail); padding:10px 12px; border-radius:var(--mc-radius); }
+.update-status p { margin:0; }
+.update-status progress { display:block; height:8px; width:100%; margin-top:6px; accent-color:var(--mc-accent); }
+.update-links { display:flex; justify-content:space-between; padding-top:12px; border-top:1px solid var(--mc-line); }
+.update-dot { background:var(--mc-tint); color:var(--mc-accent); margin-left:7px; padding:3px 5px; font-size:12px; border-radius:5px; }
+.release-notes { white-space:pre-wrap; overflow-wrap:anywhere; max-height:clamp(110px, 100vh - 435px, 210px); overflow:auto; line-height:1.7; font-size:13px; user-select:text; }
+.sections button:focus-visible, .release-notes:focus-visible { outline:2px solid var(--mc-accent); }
+@media (max-height:530px) {
+  .preferences-list { gap:5px; }
+  .preference small { margin-top:0; line-height:1.35; }
+  .sections { margin-bottom:6px; }
+  .sections button { padding:0 1px 6px; font-size:13px; }
+  .updates { gap:10px; }
+  :global(.n-card.preferences .n-card-header) { padding-block:9px; }
+  :global(.n-card.preferences .n-card__footer) { padding-block:4px 10px; }
+}
 </style>

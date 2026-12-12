@@ -42,6 +42,10 @@ export interface Appearance {
 }
 export interface Preferences extends Appearance {
   startup: boolean
+  tray: boolean
+  taskbar: boolean
+  keepTaskbar: boolean
+  autoUpdate: boolean
   trayNumber: boolean
   badge: boolean
   progress: boolean
@@ -49,7 +53,8 @@ export interface Preferences extends Appearance {
   threshold: number
   close: 'minimize' | 'ask' | 'tray' | 'exit'
 }
-export type ShellCommand = 'preferences' | 'savePreferences' | 'openAuthor' | 'monitor' | 'hide' | 'minimize' | 'exit'
+export type UpdateAction = 'updateStatus' | 'checkUpdate' | 'downloadUpdate' | 'cancelUpdate' | 'installUpdate' | 'openReleases'
+export type ShellCommand = UpdateAction | 'preferences' | 'savePreferences' | 'openAuthor' | 'monitor' | 'hide' | 'minimize' | 'exit'
 export interface ProfileValues { x: number; y: number; rate: number }
 export interface MouseProfile extends ProfileValues { note: string; savedAt: string }
 export type ProfileAction = 'profiles' | 'saveProfile' | 'editProfile' | 'deleteProfile'

@@ -361,7 +361,7 @@ func TestDesktopNativeVueReadOnlyIntegration(t *testing.T) {
 		request, err := decodeDesktopRequest(raw, w.token)
 		if err != nil {
 			callbackErr = err
-		} else if request.Action == "preferences" || request.Action == "monitor" {
+		} else if request.Action == "preferences" || request.Action == "monitor" || request.Action == "updateStatus" {
 			w.receive(source, raw)
 			return
 		} else if request.Action != "scan" {
@@ -473,6 +473,7 @@ addEventListener('mouse:test-minimum-layout',()=>{void capture('minimum');},{onc
 	}
 	w.view.Resize()
 	w.initShell()
+	w.shell.prefs.AutoUpdate = false
 	defer w.releaseShell()
 	desktopUser32.NewProc("ShowWindow").Call(w.hwnd, 5)
 	if err := desktopHRESULT("显示 WebView2", desktopCOM(w.view.Controller(), 4, 1)); err != nil {
@@ -520,6 +521,8 @@ addEventListener('mouse:test-minimum-layout',()=>{void capture('minimum');},{onc
 	}
 	desktopIntegrationAssertFonts(t, minimumProbe.Fonts)
 	desktopIntegrationAssertLayout(t, "最小客户区", minimumProbe.Layout)
+	w.shell.prefs = defaultPreferences()
+	w.renderBattery()
 	if !w.shell.added || w.shell.taskbar == nil {
 		t.Error("托盘或任务栏接口不可用")
 	}
@@ -541,6 +544,29 @@ addEventListener('mouse:test-minimum-layout',()=>{void capture('minimum');},{onc
 	if visible, _, _ := desktopUser32.NewProc("IsWindowVisible").Call(w.hwnd); visible == 0 {
 		t.Fatal("未从托盘恢复窗口")
 	}
+	w.shell.prefs.KeepTaskbar = true
+	w.hide()
+	if minimized, _, _ := desktopUser32.NewProc("IsIconic").Call(w.hwnd); minimized == 0 || !w.shell.added {
+		t.Fatal("常驻任务栏时未同时保留托盘与任务栏")
+	}
+	restoreWindow(w.hwnd)
+	w.shell.prefs.Taskbar = false
+	w.renderBattery()
+	if !w.shell.removed || !w.shell.added {
+		t.Fatal("仅托盘模式失败")
+	}
+	w.shell.prefs.Tray, w.shell.prefs.Taskbar = false, true
+	w.renderBattery()
+	if w.shell.added || w.shell.removed {
+		t.Fatal("仅任务栏模式失败")
+	}
+	w.hide()
+	if minimized, _, _ := desktopUser32.NewProc("IsIconic").Call(w.hwnd); minimized == 0 {
+		t.Fatal("托盘关闭时应保留任务栏恢复入口")
+	}
+	restoreWindow(w.hwnd)
+	w.shell.prefs = defaultPreferences()
+	w.renderBattery()
 	w.shell.prefs.Close = "ask"
 	desktopUser32.NewProc("PostMessageW").Call(w.hwnd, 0x10, 0, 0)
 	if err := desktopIntegrationPump(5*time.Second, func() (bool, error) { return closePrompt, callbackErr }); err != nil {

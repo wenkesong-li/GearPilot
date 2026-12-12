@@ -1319,7 +1319,7 @@ https://github.com/openrazer/openrazer/tree/d2ef6275b0a4b8accc30df10993dd0c2ed7f
 Logitech receiver list
 https://github.com/pwr-Solaar/Solaar/blob/e7304c4c451cc9bb4f206a914844525e67856a28/lib/logitech_receiver/base_usb.py
 
-Mouse Control 5.0.0 protocol references
+Mouse Control 5.1.0 protocol references
 The following projects provided public device IDs, report descriptions and
 hardware observations. These references do not grant a license to their code.
 

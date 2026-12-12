@@ -30,6 +30,7 @@ var (
 
 type desktopWindow struct {
 	shell        desktopShell
+	updates      updateManager
 	hwnd         uintptr
 	view         *desktopEngine
 	boundary     *desktopBoundary
@@ -67,6 +68,10 @@ func desktopError(err error) {
 
 func main() {
 	runtime.LockOSThread()
+	if len(os.Args) == 2 && os.Args[1] == "--apply-update" {
+		runUpdateHelper()
+		return
+	}
 	if err := runDesktop(); err != nil {
 		desktopError(err)
 	}
@@ -125,6 +130,7 @@ func runDesktop() (resultErr error) {
 	if err != nil {
 		return fmt.Errorf("无法获取用户缓存目录：%w", err)
 	}
+	go func() { time.Sleep(3 * time.Second); cleanupHelpers() }()
 	w.service.profileDir = filepath.Join(dataRoot, "MouseControl", "profiles")
 	w.view = newDesktopEngine(w.hwnd, filepath.Join(dataRoot, "MouseControl", "WebView2"), w.receive)
 	defer w.view.Close()
@@ -177,7 +183,9 @@ func runDesktop() (resultErr error) {
 	w.view.Resize()
 	w.initShell()
 	defer w.releaseShell()
-	if len(os.Args) != 2 || os.Args[1] != "--tray" || !w.shell.added {
+	if len(os.Args) == 2 && os.Args[1] == "--tray" {
+		w.hide()
+	} else {
 		desktopUser32.NewProc("ShowWindow").Call(w.hwnd, 5)
 	}
 	if err := desktopHRESULT("显示浏览器界面", desktopCOM(w.view.Controller(), 4, 1)); err != nil {
@@ -376,7 +384,7 @@ func (w *desktopWindow) receive(source, raw string) {
 	if w.shellRequest(request) {
 		return
 	}
-	if !w.busy.CompareAndSwap(false, true) {
+	if w.updates.installing() || !w.busy.CompareAndSwap(false, true) {
 		w.deliver(desktopReply{ID: request.ID, Error: "正在与鼠标通信，请稍候再试"})
 		return
 	}

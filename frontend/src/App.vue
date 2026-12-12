@@ -162,7 +162,7 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:refresh', refresh); cl
             </NButton>
             <NSwitch v-if="syncing" size="small" aria-label="关闭多设备同步" :disabled="busy" :value="true" @update:value="peers = []"/>
           </div>
-          <DesktopSettings @appearance="appearance = $event" :api="api" :mode="mode" :devices="devices" @refresh="autoRefresh = $event" @error="state.error = $event"/>
+          <DesktopSettings :device="selected ?? undefined" :pending="!!draftsPending || busy" @appearance="appearance = $event" :api="api" :mode="mode" :devices="devices" @refresh="autoRefresh = $event" @error="state.error = $event"/>
         </div>
       </aside>
       <header class="toolbar">

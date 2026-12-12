@@ -122,7 +122,7 @@ func (w *desktopWindow) renderBattery() {
 			if charging {
 				detail += " · 充电中"
 			}
-			if s.prefs.Badge || s.prefs.TrayNumber {
+			if (s.prefs.Taskbar && s.prefs.Badge) || (s.prefs.Tray && s.prefs.TrayNumber) {
 				s.number = numberIcon(*b.Percent, charging)
 			}
 		} else if d.Status == "unavailable" {
@@ -135,21 +135,26 @@ func (w *desktopWindow) renderBattery() {
 		n.Icon = s.number
 	}
 	copy(n.Tip[:127], syscall.StringToUTF16(tip))
-	if s.monitor.shouldWarn(d, s.prefs.Threshold) {
+	if s.prefs.Tray && s.monitor.shouldWarn(d, s.prefs.Threshold) {
 		n.Flags |= 16
 		n.InfoFlags = 2
 		copy(n.Title[:], syscall.StringToUTF16("鼠标电量低"))
 		copy(n.Info[:255], syscall.StringToUTF16(tip+"，请及时充电。"))
 	}
-	if !s.added || !w.notify(1, &n) {
+	if !s.prefs.Tray {
+		if s.added {
+			w.notify(2, &notifyData{})
+		}
+		s.added = false
+	} else if !s.added || !w.notify(1, &n) {
 		s.added = w.notify(0, &n)
 	}
 	badge := uintptr(0)
-	if s.prefs.Badge {
+	if s.prefs.Taskbar && s.prefs.Badge {
 		badge = s.number
 	}
 	title := "Mouse Control"
-	if d.Status == "online" && b.Percent != nil && s.prefs.Progress {
+	if d.Status == "online" && b.Percent != nil && s.prefs.Taskbar && s.prefs.Progress {
 		title = fmt.Sprintf("%d%% · Mouse Control", *b.Percent)
 	}
 	desktopUser32.NewProc("SetWindowTextW").Call(w.hwnd, uintptr(unsafe.Pointer(desktopText(title))))
@@ -176,14 +181,32 @@ func (w *desktopWindow) overlay(icon uintptr, description string) {
 		}
 		s.taskbar = task
 	}
+	// ITaskbarList.AddTab / DeleteTab。通知区不可用时不能移除最后的窗口入口。
+	hide := !s.prefs.Taskbar && s.added
+	if hide != s.removed {
+		slot := uintptr(4)
+		if hide {
+			slot = 5
+		}
+		if int32(desktopCOM(s.taskbar, slot, w.hwnd)) >= 0 {
+			s.removed = hide
+		}
+	}
+	if hide {
+		return
+	}
 	// ITaskbarList3 的进度条与数字角标可以独立启用。
 	d := s.monitor.current()
 	level := d.Battery.Percent
 	state := uintptr(0)
 	if s.prefs.Progress && d.Status == "online" && level != nil && *level >= 0 && *level <= 100 {
 		state = 2
-		if *level <= 20 && (d.Battery.Charging == nil || !*d.Battery.Charging) {
-			state = 8
+		if d.Battery.Charging == nil || !*d.Battery.Charging {
+			if *level <= 10 {
+				state = 4
+			} else if *level <= 20 {
+				state = 8
+			}
 		}
 	}
 	desktopCOM(s.taskbar, 10, w.hwnd, state)

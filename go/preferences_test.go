@@ -41,6 +41,34 @@ func TestSettingsBoundary(t *testing.T) {
 	r.Preferences = nil
 	check(false)
 }
+func TestLegacyPreferencesAndRestoreEntry(t *testing.T) {
+	p := defaultPreferences()
+	if err := json.Unmarshal([]byte(`{"theme":"dark","trayNumber":false,"badge":false,"close":"tray"}`), &p); err != nil {
+		t.Fatal(err)
+	}
+	if !p.valid() || !p.Tray || !p.Taskbar || p.KeepTaskbar || p.AutoUpdate || p.Badge || p.TrayNumber || p.Theme != "dark" {
+		t.Fatal(p)
+	}
+	if p.keepButton(true) || !p.keepButton(false) {
+		t.Fatal("托盘常规模式或故障回退异常")
+	}
+	p.KeepTaskbar = true
+	if !p.keepButton(true) {
+		t.Fatal("常驻设置被忽略")
+	}
+	p.Taskbar = false
+	if p.keepButton(true) || !p.valid() {
+		t.Fatal("仅托盘模式错误")
+	}
+	p.Tray = false
+	if p.valid() {
+		t.Fatal("允许关闭两个恢复入口")
+	}
+	p.Taskbar = true
+	if !p.valid() || !p.keepButton(false) {
+		t.Fatal("仅任务栏模式错误")
+	}
+}
 func TestMonitorSelectionAndAlerts(t *testing.T) {
 	var m batteryMonitor
 	n, charging := 20, false
