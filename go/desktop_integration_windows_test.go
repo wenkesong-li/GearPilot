@@ -473,7 +473,8 @@ addEventListener('mouse:test-minimum-layout',()=>{void capture('minimum');},{onc
 	}
 	w.view.Resize()
 	w.initShell()
-	w.shell.prefs.AutoUpdate = false
+	// 不让本机保存的关闭行为和后台设置干扰默认选项的测试。
+	w.shell.prefs = defaultPreferences()
 	defer w.releaseShell()
 	desktopUser32.NewProc("ShowWindow").Call(w.hwnd, 5)
 	if err := desktopHRESULT("显示 WebView2", desktopCOM(w.view.Controller(), 4, 1)); err != nil {
@@ -529,6 +530,7 @@ addEventListener('mouse:test-minimum-layout',()=>{void capture('minimum');},{onc
 	if w.shell.monitor.current().Battery.Percent != nil && w.shell.prefs.Badge && w.shell.number == 0 {
 		t.Error("未生成电量图标")
 	}
+	checkNativeIndicators(t, w)
 	w.shell.prefs.Close = "minimize"
 	desktopUser32.NewProc("SendMessageW").Call(w.hwnd, 0x10, 0, 0)
 	if minimized, _, _ := desktopUser32.NewProc("IsIconic").Call(w.hwnd); minimized == 0 || w.closing.Load() {

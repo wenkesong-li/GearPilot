@@ -32,7 +32,9 @@ type notifyData struct {
 func (w *desktopWindow) notify(action uintptr, n *notifyData) bool {
 	n.Size = uint32(unsafe.Sizeof(*n))
 	n.Window = w.hwnd
-	n.ID = 1
+	if n.ID == 0 {
+		n.ID = 1
+	}
 	r, _, _ := systemDLL("shell32.dll").NewProc("Shell_NotifyIconW").Call(action, uintptr(unsafe.Pointer(n)))
 	return r != 0
 }
@@ -108,53 +110,62 @@ func (w *desktopWindow) renderBattery() {
 	s := &w.shell
 	d := s.monitor.current()
 	b := d.Battery
-	tip := "鼠标工具 · 未连接"
+	rows := s.monitor.indicators()
+	tip := indicatorTip(rows)
+	w.updateStrip(rows)
 	old := s.number
 	s.number = 0
-	if d.ID != "" {
-		detail := "电量未知"
-		if b.Level != "" {
-			detail = b.Level
-		}
-		if d.Status == "online" && b.Percent != nil {
-			charging := b.Charging != nil && *b.Charging
-			detail = fmt.Sprintf("%d%%", *b.Percent)
-			if charging {
-				detail += " · 充电中"
-			}
-			if (s.prefs.Taskbar && s.prefs.Badge) || (s.prefs.Tray && s.prefs.TrayNumber) {
-				s.number = numberIcon(*b.Percent, charging)
-			}
-		} else if d.Status == "unavailable" {
-			detail = "设备不可用"
-		}
-		tip = detail + " · " + d.Name
+	if d.Status == "online" && b.Percent != nil && ((s.prefs.Taskbar && s.prefs.Badge) || (s.prefs.Tray && s.prefs.TrayNumber)) {
+		s.number = numberIcon(*b.Percent, b.Charging != nil && *b.Charging)
 	}
 	n := notifyData{Icon: s.icon, Flags: 7, Message: trayMessage}
 	if s.prefs.TrayNumber && s.number != 0 {
 		n.Icon = s.number
 	}
-	copy(n.Tip[:127], syscall.StringToUTF16(tip))
-	if s.prefs.Tray && s.monitor.shouldWarn(d, s.prefs.Threshold) {
-		n.Flags |= 16
-		n.InfoFlags = 2
-		copy(n.Title[:], syscall.StringToUTF16("鼠标电量低"))
-		copy(n.Info[:255], syscall.StringToUTF16(tip+"，请及时充电。"))
+	if s.prefs.Tray && s.prefs.TrayEach && s.prefs.TrayNumber && len(rows)>0 && rows[0].id!=d.ID {
+		// 选中的设备刚断开，托盘首图标仍对应列表第一台，按钮不自动切换设备。
+		if icon:=numberIcon(rows[0].percent,rows[0].charging);icon!=0{
+			n.Icon=icon
+			defer desktopUser32.NewProc("DestroyIcon").Call(icon)
+		}
 	}
+	copy(n.Tip[:], syscall.StringToUTF16(tip))
 	if !s.prefs.Tray {
 		if s.added {
 			w.notify(2, &notifyData{})
 		}
 		s.added = false
-	} else if !s.added || !w.notify(1, &n) {
-		s.added = w.notify(0, &n)
+	} else {
+		var low []indicatorRow
+		for _, device := range s.monitor.devices {
+			if s.monitor.shouldWarn(device, s.prefs.Threshold) {
+				for _, row := range rows {
+					if row.id == device.ID {
+						low = append(low, row)
+						break
+					}
+				}
+			}
+		}
+		if len(low) > 0 {
+			n.Flags |= 16
+			n.InfoFlags = 2
+			copy(n.Title[:], syscall.StringToUTF16("鼠标电量低"))
+			copy(n.Info[:], syscall.StringToUTF16(indicatorTip(low)))
+		}
+		if !s.added || !w.notify(1, &n) {
+			s.added = w.notify(0, &n)
+		}
 	}
+	w.syncExtraTray(rows)
 	badge := uintptr(0)
 	if s.prefs.Taskbar && s.prefs.Badge {
 		badge = s.number
 	}
 	title := "Mouse Control"
-	if d.Status == "online" && b.Percent != nil && s.prefs.Taskbar && s.prefs.Progress {
+	if s.prefs.Taskbar && s.prefs.Progress && len(rows)>1 {
+		title=indicatorTitle(rows)
+	} else if d.Status == "online" && b.Percent != nil && s.prefs.Taskbar && s.prefs.Progress {
 		title = fmt.Sprintf("%d%% · Mouse Control", *b.Percent)
 	}
 	desktopUser32.NewProc("SetWindowTextW").Call(w.hwnd, uintptr(unsafe.Pointer(desktopText(title))))
@@ -162,6 +173,37 @@ func (w *desktopWindow) renderBattery() {
 	if old != 0 {
 		desktopUser32.NewProc("DestroyIcon").Call(old)
 	}
+}
+
+// Windows 在 Shell_NotifyIcon 返回前复制 HICON。保留已注册的编号以便断开或退出时清理。
+func (w *desktopWindow) syncExtraTray(rows []indicatorRow) {
+	s := &w.shell
+	var added uint32
+	if s.added && s.prefs.TrayEach && len(rows) > 1 {
+		for i := 1; i < len(rows); i++ {
+			n := notifyData{ID: uint32(i + 1), Icon: s.icon, Flags: 7, Message: trayMessage}
+			ordered := append([]indicatorRow{rows[i]}, rows[:i]...)
+			ordered = append(ordered, rows[i+1:]...)
+			copy(n.Tip[:], syscall.StringToUTF16(indicatorTip(ordered)))
+			if s.prefs.TrayNumber && rows[i].percent >= 0 {
+				if icon := numberIcon(rows[i].percent, rows[i].charging); icon != 0 {
+					n.Icon = icon
+				}
+			}
+			ok := (uint32(i) <= s.extraTray && w.notify(1, &n)) || w.notify(0, &n)
+			if n.Icon != s.icon {
+				desktopUser32.NewProc("DestroyIcon").Call(n.Icon)
+			}
+			if !ok {
+				break
+			}
+			added++
+		}
+	}
+	for i := s.extraTray; i > added; i-- {
+		w.notify(2, &notifyData{ID: i + 1})
+	}
+	s.extraTray = added
 }
 
 func (w *desktopWindow) overlay(icon uintptr, description string) {
@@ -213,6 +255,8 @@ func (w *desktopWindow) overlay(icon uintptr, description string) {
 	if state != 0 {
 		desktopCOM(s.taskbar, 9, w.hwnd, uintptr(*level), 100)
 	}
+	// ITaskbarList3::SetThumbnailTooltip 用于任务栏缩略图。
+	desktopCOM(s.taskbar, 19, w.hwnd, uintptr(unsafe.Pointer(desktopText(description))))
 	if int32(desktopCOM(s.taskbar, 18, w.hwnd, icon, uintptr(unsafe.Pointer(desktopText(description))))) < 0 {
 		desktopCOM(s.taskbar, 2)
 		s.taskbar = nil

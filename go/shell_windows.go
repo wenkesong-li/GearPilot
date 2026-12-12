@@ -22,6 +22,8 @@ const (
 type desktopShell struct {
 	prefs                                       preferences
 	monitor                                     batteryMonitor
+	extraTray                                   uint32
+	strip                                       taskbarStrip
 	ready, added, exiting, removed              bool
 	icon, number, taskbarCreated, buttonCreated uintptr
 	taskbar                                     unsafe.Pointer
@@ -128,6 +130,8 @@ func (w *desktopWindow) releaseShell() {
 	s := &w.shell
 	s.ready = false
 	desktopUser32.NewProc("KillTimer").Call(w.hwnd, refreshTimer)
+	w.stopStrip()
+	w.syncExtraTray(nil)
 	w.updates.close()
 	if s.added {
 		w.notify(2, &notifyData{})
@@ -240,6 +244,10 @@ func (w *desktopWindow) shellEvent(msg uint32, wp, lp uintptr) bool {
 		return false
 	}
 	switch {
+	case msg == stripReady:
+		w.applyStrip()
+	case msg == 0x113 && wp == stripTimer:
+		w.probeStrip()
 	case msg == updateReady:
 		w.finishHandoff()
 	case msg == 0x10 && !s.exiting:
@@ -273,7 +281,7 @@ func (w *desktopWindow) shellEvent(msg uint32, wp, lp uintptr) bool {
 			w.view.Eval("window.dispatchEvent(new Event('mouse:refresh'))")
 		}
 	case msg != 0 && uintptr(msg) == s.taskbarCreated:
-		s.added, s.removed = false, false
+		s.added, s.removed, s.extraTray = false, false, 0
 		w.renderBattery()
 		if s.prefs.Tray && !s.added {
 			restoreWindow(w.hwnd)

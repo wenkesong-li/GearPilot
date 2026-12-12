@@ -1319,7 +1319,7 @@ https://github.com/openrazer/openrazer/tree/d2ef6275b0a4b8accc30df10993dd0c2ed7f
 Logitech receiver list
 https://github.com/pwr-Solaar/Solaar/blob/e7304c4c451cc9bb4f206a914844525e67856a28/lib/logitech_receiver/base_usb.py
 
-Mouse Control 5.1.0 protocol references
+Mouse Control 5.2.0 protocol references
 The following projects provided public device IDs, report descriptions and
 hardware observations. These references do not grant a license to their code.
 
@@ -1368,4 +1368,6 @@ https://github.com/Vex9th/mouse-control/tree/f59925ac5c5e2eec40304a40e209fb93dea
 该上游版本未提供明确的项目级许可证。依赖许可分别适用于相应的第三方组件。
 T3 Code 为界面布局与视觉风格参考。
 https://github.com/pingdotgg/t3code
+Claude Codex Taskbar（MIT）为主屏任务栏空位布局与边界检测的行为参考。电量条以 Go 和 Win32 独立实现。
+https://github.com/wenkesong-li/claude-codex-taskbar/tree/db6b15fadf14a4b42300ce8763d4c0c6eb37bf3d
 其他协议来源及具体用途见源码仓库的 docs/DEVELOPMENT.md。

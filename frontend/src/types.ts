@@ -48,6 +48,9 @@ export interface Preferences extends Appearance {
   taskbar: boolean
   keepTaskbar: boolean
   autoUpdate: boolean
+  strip: 'off' | 'auto' | 'left' | 'right'
+  stripAll: boolean
+  trayEach: boolean
   trayNumber: boolean
   badge: boolean
   progress: boolean

@@ -13,7 +13,7 @@ import type { MouseAPI, Preferences, MouseDevice, Appearance } from '../types'
 
 const props = defineProps<{ api: MouseAPI; mode: string; devices: MouseDevice[]; device?: MouseDevice; pending: boolean }>()
 const emit = defineEmits<{ appearance: [value: Appearance]; refresh: [value: boolean]; error: [message: string] }>()
-const saved = ref<Preferences>({ ...defaults, startup: false, tray: true, taskbar: true, keepTaskbar: false, autoUpdate: false, trayNumber: true, badge: true, progress: true, threshold: 20, refresh: true, close: 'ask' })
+const saved = ref<Preferences>({ ...defaults, startup: false, tray: true, taskbar: true, keepTaskbar: false, strip: 'auto', stripAll: true, trayEach: false, autoUpdate: false, trayNumber: true, badge: true, progress: true, threshold: 20, refresh: true, close: 'ask' })
 const draft = ref({ ...saved.value })
 const open = ref(false), confirm = ref(false), remember = ref(false), saving = ref(false)
 const error = ref('')
@@ -47,6 +47,8 @@ const brands = [
   { vendor: 'steelseries', title: 'SteelSeries', note: 'Aerox、Prime 和 Rival 部分型号可读电量和充电状态。' },
 ] as const
 const { state: update, hasUpdate, progress, requesting, message, run } = useSoftwareUpdate(props.api)
+const taskView = ref<'strip' | 'button'>('strip')
+const positions = { auto: '自动', left: '靠左', right: '靠右', off: '关闭' } as const
 const toggles = {
   常规: [
     ['startup', '登录 Windows 后启动', '按托盘和任务栏设置在后台启动'],
@@ -54,13 +56,14 @@ const toggles = {
   ],
   系统托盘: [
     ['tray', '显示托盘图标', '位于系统时钟旁，单击打开窗口，右击可退出'],
-    ['trayNumber', '用电量数字替代图标', '悬停可查看所选鼠标的名称、电量和充电状态'],
+    ['trayNumber', '用电量数字替代图标', '悬停可查看多只鼠标的名称、电量和充电状态'],
+    ['trayEach', '每只鼠标一个图标', '关闭时共用一个图标，显示当前选中鼠标的电量'],
   ],
   任务栏: [
     ['taskbar', '显示任务栏按钮', '单击按钮可恢复窗口，关闭后从系统托盘打开'],
     ['keepTaskbar', '收起后保留任务栏按钮', '最小化到托盘或登录启动时，任务栏仍保留应用按钮'],
     ['badge', '数字角标', '在应用图标右下角显示电量百分比'],
-    ['progress', '底部电量条', '未充电时，电量降至 20% 变黄、10% 变红，样式由 Windows 决定'],
+    ['progress', '按钮底部进度条', '未充电时，电量降至 20% 变黄、10% 变红，样式由 Windows 决定'],
   ],
 } as const
 function toggle(key: typeof toggles[keyof typeof toggles][number][0], value: boolean) {
@@ -213,11 +216,31 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
       </div>
     </section>
     <div v-else class="preferences-list">
-      <IndicatorPreview v-if="page !== '常规'" :prefs="draft" :device="device" :tray-page="page === '系统托盘'"/>
+      <div v-if="page === '任务栏'" class="modes" role="group" aria-label="任务栏显示方式">
+        <button :aria-pressed="taskView === 'strip'" @click="taskView = 'strip'">底部电量条</button>
+        <button :aria-pressed="taskView === 'button'" @click="taskView = 'button'">应用按钮</button>
+      </div>
+      <IndicatorPreview v-if="page !== '常规'" :prefs="draft" :device="device" :devices="devices"
+        :view="page === '系统托盘' ? 'tray' : taskView"/>
+      <template v-if="page === '任务栏' && taskView === 'strip'">
+        <div class="position">
+          <div>显示位置</div>
+          <div class="choices" role="group" aria-label="显示位置">
+            <button v-for="(name, key) in positions" :key="key" :aria-pressed="draft.strip === key" @click="draft.strip = key">{{ name }}</button>
+          </div>
+          <small>使用主屏底部任务栏的空位。全屏或空间不足时自动隐藏。</small>
+        </div>
+        <div class="preference">
+          <div>显示全部鼠标<small>并排显示多台设备，悬停查看详情。关闭后只显示选中的鼠标。</small></div>
+          <NSwitch v-model:value="draft.stripAll" :disabled="draft.strip === 'off'" aria-label="显示全部鼠标"/>
+        </div>
+        <small class="strip-guide">电量条独立于应用按钮和托盘图标。单击打开窗口，右击可退出。</small>
+      </template>
+      <template v-else>
       <div v-for="[key, name, hint] in toggles[page]" :key="key" class="preference">
         <div>{{ name }}<small>{{ hint }}</small></div>
         <NSwitch :value="key === 'keepTaskbar' && !draft.tray ? true : draft[key]" :aria-label="name"
-          :disabled="(key === 'trayNumber' && !draft.tray) || (key === 'keepTaskbar' && !draft.tray) || (['keepTaskbar', 'badge', 'progress'].includes(key) && !draft.taskbar)"
+          :disabled="(['trayNumber', 'trayEach'].includes(key) && !draft.tray) || (key === 'keepTaskbar' && !draft.tray) || (['keepTaskbar', 'badge', 'progress'].includes(key) && !draft.taskbar)"
           @update:value="toggle(key, $event)"/>
       </div>
       <label v-if="page === '系统托盘'" class="preference">低电量提醒
@@ -231,6 +254,7 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
           <option value="ask">每次询问</option><option v-if="draft.taskbar" value="minimize">最小化到任务栏</option><option v-if="draft.tray" value="tray">最小化到托盘</option><option value="exit">退出程序</option>
         </select>
       </label>
+      </template>
       <small v-if="page !== '常规' && (!draft.tray || !draft.taskbar)">已保留{{ draft.tray ? '系统托盘' : '任务栏' }}入口，确保可以重新打开窗口。</small>
     </div>
     <template #footer>
@@ -239,7 +263,7 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
     </template>
   </NModal>
   <NModal v-model:show="confirm" preset="card" title="关闭鼠标工具" class="preferences" :bordered="false">
-    <p>{{ !saved.tray ? '窗口将收起到任务栏。' : !saved.taskbar ? '窗口将收起到系统托盘。' : saved.keepTaskbar ? '收起到托盘后仍保留任务栏按钮。' : '最小化到任务栏可保留电量条。最小化到托盘会隐藏任务栏按钮。' }}退出将停止监测。</p>
+    <p>{{ !saved.tray ? '窗口将收起到任务栏。' : !saved.taskbar ? '窗口将收起到系统托盘。' : saved.keepTaskbar ? '收起到托盘后仍保留任务栏按钮。' : '最小化到托盘会隐藏应用按钮，底部电量条仍按设置显示。' }}退出将停止监测。</p>
     <NCheckbox v-model:checked="remember" style="margin-top:16px">记住选择，可在应用设置中更改</NCheckbox>
     <p v-if="error" role="alert">{{ error }}</p>
     <template #footer><div class="dialog-buttons">
@@ -253,6 +277,13 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
 
 <style scoped>
 :global(.n-card.preferences) { width: min(610px, calc(100vw - 28px)); max-height: calc(100vh - 24px); overflow: auto; }
+.modes { display:flex; gap:3px; background:var(--mc-rail); padding:3px; border-radius:var(--mc-radius); }
+.modes button { flex:1; padding:5px; border:0; border-radius:calc(var(--mc-radius) - 2px); font:inherit; color:var(--mc-muted); background:transparent; cursor:pointer; }
+.modes [aria-pressed=true] { color:var(--mc-ink); font-weight:600; background:var(--mc-panel); box-shadow:0 1px 4px #0002; }
+.position { display:grid; gap:5px 12px; grid-template-columns:1fr 60%; align-items:center; }
+.position .choices button { padding:5px 0; }
+.position small { grid-column:1 / -1; }
+.strip-guide { border-top:1px solid var(--mc-line); padding-top:10px; }
 .preferences-list { display: grid; gap: 12px; }
 .preference, .dialog-buttons { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .dialog-buttons { justify-content:flex-end; }
@@ -300,8 +331,12 @@ select { color:var(--mc-ink); background:var(--mc-rail); border:1px solid var(--
 .release-notes { white-space:pre-wrap; overflow-wrap:anywhere; max-height:clamp(110px, 100vh - 435px, 210px); overflow:auto; line-height:1.7; font-size:13px; user-select:text; }
 .sections button:focus-visible, .release-notes:focus-visible { outline:2px solid var(--mc-accent); }
 @media (max-height:530px) {
-  .preferences-list { gap:5px; }
-  .preference small { margin-top:0; line-height:1.35; }
+  .preferences-list { gap:4px; line-height:1.35; }
+  .preferences-list > small:not(.strip-guide) { display:none; }
+  .preferences-list .preference { min-height:31px; }
+  .modes button,.position .choices button { padding-block:2px; }
+  .strip-guide { padding-top:4px; }
+  .preference small { margin-top:0; line-height:1.3; }
   .sections { margin-bottom:6px; }
   .sections button { padding:0 1px 6px; font-size:13px; }
   .updates { gap:10px; }

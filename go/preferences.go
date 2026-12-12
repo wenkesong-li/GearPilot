@@ -11,6 +11,9 @@ type preferences struct {
 	Taskbar     bool   `json:"taskbar"`
 	KeepTaskbar bool   `json:"keepTaskbar"`
 	AutoUpdate  bool   `json:"autoUpdate"`
+	Strip       string `json:"strip"`
+	StripAll    bool   `json:"stripAll"`
+	TrayEach    bool   `json:"trayEach"`
 	TrayNumber  bool   `json:"trayNumber"`
 	Progress    bool   `json:"progress"`
 	Badge       bool   `json:"badge"`
@@ -20,11 +23,12 @@ type preferences struct {
 }
 
 func defaultPreferences() preferences {
-	return preferences{Theme: "system", Accent: "ocean", Style: "minimal", Tray: true, Taskbar: true, TrayNumber: true, Badge: true, Progress: true, Refresh: true, Threshold: 20, Close: "ask"}
+	return preferences{Theme: "system", Accent: "ocean", Style: "minimal", Tray: true, Taskbar: true, Strip: "auto", StripAll: true, TrayNumber: true, Badge: true, Progress: true, Refresh: true, Threshold: 20, Close: "ask"}
 }
 func (p preferences) valid() bool {
 	return (p.Tray || p.Taskbar) && (p.Theme == "dark" || p.Theme == "light" || p.Theme == "system") &&
 		(p.Accent == "ocean" || p.Accent == "orange" || p.Accent == "violet" || p.Accent == "jade") &&
+		(p.Strip == "off" || p.Strip == "auto" || p.Strip == "left" || p.Strip == "right") &&
 		(p.Style == "minimal" || p.Style == "soft") &&
 		(p.Close == "minimize" || p.Close == "ask" || p.Close == "tray" || p.Close == "exit") &&
 		(p.Threshold == 0 || p.Threshold == 10 || p.Threshold == 20 || p.Threshold == 30)

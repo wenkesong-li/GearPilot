@@ -34,7 +34,7 @@ body:
     attributes:
       label: 程序版本与 Windows 版本 / Versions
       description: 填写正在使用的程序版本及 Windows 版本。
-      placeholder: Mouse Control 5.1.0 / Windows 11 x64
+      placeholder: Mouse Control 5.2.0 / Windows 11 x64
     validations:
       required: true
   - type: textarea

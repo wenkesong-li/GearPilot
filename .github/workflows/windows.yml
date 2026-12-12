@@ -89,6 +89,35 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw '桌面版构建失败' }
           python scripts/package-gui.py
 
+      - name: 验证 MSI 安装和卸载桌面及开始菜单快捷方式
+        if: runner.environment == 'github-hosted'
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $msi = (Resolve-Path "dist/MouseControl-$env:APP_VERSION-windows-x64.msi").Path
+          $links = 'DesktopDirectory','Programs' | ForEach-Object {
+            Join-Path ([Environment]::GetFolderPath($_)) 'Mouse Control.lnk'
+          }
+          if ($links | Where-Object { Test-Path -LiteralPath $_ }) { throw '测试环境已有快捷方式' }
+          function Invoke-MouseControlInstaller([string]$Action) {
+            $process = Start-Process -FilePath msiexec.exe -ArgumentList "$Action `"$msi`" /qn /norestart" -WindowStyle Hidden -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "Windows Installer $Action 失败，错误码 $($process.ExitCode)" }
+          }
+          Invoke-MouseControlInstaller /i
+          try {
+            $dir = Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\MouseControl' -Name InstallDir
+            $exe = Join-Path $dir 'MouseControl.exe'
+            if (-not (Test-Path -LiteralPath $exe)) { throw '未安装程序文件' }
+            $shell = New-Object -ComObject WScript.Shell
+            foreach ($path in $links) {
+              if (-not (Test-Path -LiteralPath $path)) { throw "缺少快捷方式 $path" }
+              if ($shell.CreateShortcut($path).TargetPath -ne $exe) { throw "快捷方式目标不符 $path" }
+            }
+          } finally {
+            Invoke-MouseControlInstaller /x
+          }
+          if ($links | Where-Object { Test-Path -LiteralPath $_ }) { throw '卸载后仍有快捷方式' }
+
       - name: Windows Go 测试（不连接鼠标）
         working-directory: go
         run: go test -tags gui -count=1 ./...

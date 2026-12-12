@@ -1,27 +1,49 @@
-# Mouse Control 5.1.0
+# Mouse Control 5.2.0
 
 [简体中文](README.md) · **English** · [Published builds](https://github.com/wenkesong-li/mouse-control/releases) · [Device catalog](docs/COMPATIBILITY.md) · [Report a problem](https://github.com/wenkesong-li/mouse-control/issues/new?template=bug_report.yml)
 
-Check mouse battery, DPI and polling rate on Windows. The system tray and taskbar follow the selected mouse. On supported devices, you can change settings, restore a saved combination or apply the same DPI to several mice.
+Check mouse battery, DPI and polling rate on Windows. Monitor multiple mice in the system tray and on the taskbar. On supported devices, you can change settings, restore a saved combination or apply the same DPI to several mice.
 
 ![Light layout with five devices, battery level, sensitivity and polling rate](docs/images/overview.png)
 
-The desktop UI is in Chinese. Screenshots show the 5.1.0 preview with sample data. Open **设备详情** (Device details) to check what your mouse actually reports.
+The desktop UI is in Chinese. Screenshots show the 5.2.0 preview with sample data. Open **设备详情** (Device details) to check what your mouse actually reports.
 
 ## Install or upgrade
 
-Use Windows 10 or 11 x64. Exit the previous version from the tray before upgrading. Look for the version tag on the release page. The files built for 5.1.0 are listed below.
+Use Windows 10 or 11 x64. Exit the previous version from the tray before upgrading. Look for the version tag on the release page. The files built for 5.2.0 are listed below.
 
 | File | Purpose |
 | --- | --- |
-| `MouseControl-5.1.0-windows-x64.msi` | Per-user installation with a Start menu shortcut. |
-| `MouseControl-5.1.0-windows-x64.zip` | Portable desktop build. Extract it and run `MouseControl.exe`. |
-| `RazerBattery-5.1.0-windows-x64.zip` | Multi-brand CLI with its original executable name. |
+| `MouseControl-5.2.0-windows-x64.msi` | Per-user installation with desktop and Start menu shortcuts. |
+| `MouseControl-5.2.0-windows-x64.zip` | Portable desktop build. Extract it and run `MouseControl.exe`. |
+| `RazerBattery-5.2.0-windows-x64.zip` | Multi-brand CLI with its original executable name. |
 | `SHA256SUMS.txt` | Checksums for the MSI, both archives and third-party notices. |
 
 The GUI requires [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Fonts and UI assets are embedded. Go, Node.js and Python are only needed for development.
 
-## New in 5.1
+## New in 5.2
+
+### Battery strip
+
+Open **应用设置 → 任务栏 → 底部电量条** (Settings → Taskbar → Battery strip). Choose automatic, left, right or off. By default the strip shows multiple mice in a free area of the primary display’s bottom taskbar, even when the main window is hidden. Turn off **显示全部鼠标** to show just the selected mouse.
+
+![Multiple mouse batteries and placement controls](docs/images/strip.png)
+
+- The strip avoids application buttons and the notification area. It shows a count when devices do not fit. Hover for names, battery readings and charging status. Click to open the window or right-click to exit.
+- The strip hides during full-screen use, while the taskbar is hidden, or when it cannot find enough free space. The tray and application button remain available if enabled. Battery levels without a percentage are never converted to guessed numbers.
+- Placement follows the example of [Claude Codex Taskbar](https://github.com/wenkesong-li/claude-codex-taskbar), with an independent Go and Win32 implementation.
+
+### System tray and application button
+
+| System tray | Taskbar → Application button |
+| --- | --- |
+| ![Separate icons and alerts](docs/images/tray.png) | ![Application button, badge and progress bar](docs/images/battery.png) |
+
+- The shared tray icon shows the selected mouse. Enable **每只鼠标一个图标** for separate icons. Hover for a summary with the corresponding mouse first. Long lists end with a count. Windows may move icons into the overflow menu.
+- Under **应用按钮**, control the selected mouse’s badge, progress bar and whether to keep the button when hiding the window. Windows controls the thumbnail tooltip and the final colors. The progress bar requests yellow at 20% and red at 10% while discharging.
+- Keep at least one entry available. Disabling the tray also disables low battery notifications. For a tray-only setup, turn off the strip and then disable the application button.
+
+## Device settings and updates
 
 ### Logitech GPW2 and VGN Dragonfly F1 Pro DPI
 
@@ -33,21 +55,13 @@ The GUI requires [Microsoft Edge WebView2 Runtime](https://developer.microsoft.c
 
 ### Software updates
 
-Users of 5.0.0 and earlier need to download 5.1.0 manually once. Afterwards, open **应用设置 → 软件更新** (Settings → Software updates) and choose **检查更新** (Check for updates). Read the release notes, download the update, then choose **安装并重启应用** (Install and restart). Save your preferences and finish pending device edits first.
+Users of 5.0.0 and earlier need to download 5.2.0 manually once. In 5.1.0 or later, open **应用设置 → 软件更新** (Settings → Software updates) and choose **检查更新** (Check for updates). Read the release notes, download the update, then choose **安装并重启应用** (Install and restart). Save your preferences and finish pending device edits first.
 
 - Startup checks are off by default. When enabled, the app checks GitHub for stable releases and marks Settings when an update is available. The request includes no device IDs, model names or profiles.
 - The app selects the MSI or portable ZIP based on the running copy. It checks the GitHub asset digests and `SHA256SUMS.txt` before installation. You can cancel a download. Closing the app discards the download.
 - Portable updates require a writable directory. If file replacement or process launch fails, the app attempts to restore the old files. Windows Installer handles MSI upgrades. CLI updates are manual.
 
 ![Software update settings](docs/images/updates.png)
-
-### System tray and taskbar
-
-| System tray | Taskbar |
-| --- | --- |
-| ![Tray number and alerts](docs/images/tray.png) | ![Taskbar button, badge and battery bar](docs/images/battery.png) |
-
-The two pages have independent controls. To keep the battery bar when closing to the tray or starting at login, enable **任务栏 → 收起后保留任务栏按钮** and the bar or badge. The window stays minimized. Click its button to restore it. At least one entry remains available. Disabling the tray also disables tray notifications. The taskbar requests yellow at 20% and red at 10% while discharging. Windows determines the final appearance.
 
 ## Device support
 
@@ -70,7 +84,7 @@ A product ID can represent a receiver or a cable connection. One model may have 
 2. On a writable mouse, set a DPI or polling rate and use its Apply button. The app checks the device and reads the setting back. Refresh after an uncertain result.
 3. Open **配置历史** (History) to add a note, restore settings or delete a record. Identical combinations merge. Each device retains all named records and its latest 30 unnamed records. Restoring affects only that device.
 4. Open **多设备同步** (Sync) to choose targets for the next DPI changes. The app checks ranges, steps, independent axes and write access. Turn sync off or change the primary device to clear the selection. Polling rate and history restoration remain local to the selected mouse.
-5. Under **应用设置** (Settings), choose startup, automatic refresh, close behavior and battery indicators. Preview the two indicators separately and save to apply them to the selected mouse.
+5. Under **应用设置** (Settings), choose startup, automatic refresh, close behavior and battery indicators. Preview the battery strip, tray icons and application button, then save your changes.
 
 ![Named settings and restore controls](docs/images/history.png)
 
@@ -107,7 +121,7 @@ For writable devices, select the full ID shown by `-details`. This is required w
 
 ## Development
 
-For 5.1.0, use `python scripts/release-package.py package --tag v5.1.0 --output dist/release-5.1.0` for the packaging step. The linked build guide uses 5.0.0 as its example.
+For 5.2.0, use `python scripts/release-package.py package --tag v5.2.0 --output dist/release-5.2.0` for the packaging step. The linked build guide uses 5.0.0 as its example.
 
 [Build and packaging](docs/DEVELOPMENT.md) · [Frontend preview](frontend/README.md) · [Browser feasibility](docs/WEB_FEASIBILITY.md) · [Third-party notices](docs/THIRD_PARTY_NOTICES.txt)
 
