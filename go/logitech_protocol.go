@@ -102,6 +102,8 @@ type logitechMouse struct {
 	transport                               hidppTransport
 	address                                 byte
 	legacy, kindKnown, direct               bool
+	wirelessID, wiredID                     uint16
+	superstrikeProfile                      *gpw5Profile
 	features                                mouseFeatures
 	identity                                string
 	identityErr                             error
@@ -144,10 +146,14 @@ func requireHIDPPData(p []byte, n int) error {
 }
 
 func probeLogitech(t hidppTransport, address byte) (*logitechMouse, error) {
+	return probeLogitechAt(t, address, address == 0xff)
+}
+
+func probeLogitechAt(t hidppTransport, address byte, direct bool) (*logitechMouse, error) {
 	if t == nil || (address != 0xFF && (address < 1 || address > 7)) {
 		return nil, errors.New("无效 HID++ 地址或传输")
 	}
-	m := &logitechMouse{transport: t, address: address, direct: address == 0xFF, Name: "Logitech HID++ 设备", Kind: "未知", rateCodes: make(map[int]byte)}
+	m := &logitechMouse{transport: t, address: address, direct: direct, Name: "Logitech HID++ 设备", Kind: "未知", rateCodes: make(map[int]byte)}
 	var token [1]byte
 	if _, err := rand.Read(token[:]); err != nil {
 		return nil, fmt.Errorf("生成 ping 校验值：%w", err)
@@ -256,6 +262,15 @@ func (m *logitechMouse) readIdentity() (string, error) {
 	}
 	if err = requireHIDPPData(p, 13); err != nil {
 		return "", err
+	}
+	// 0003 的 model ID 由一组大端传输标识组成。型号仅用于显示，不能替代 unit ID。
+	for i := 7; i < 13; i += 2 {
+		id := uint16(p[i])<<8 | uint16(p[i+1])
+		if id>>8 == 0x40 {
+			m.wirelessID = id
+		} else if id>>8 == 0xc0 {
+			m.wiredID = id
+		}
 	}
 	unit := p[1:5]
 	zero, ones := true, true

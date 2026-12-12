@@ -5,6 +5,7 @@ import argparse
 import os
 import shutil
 import subprocess
+from stamp_version import stamp
 
 
 def main():
@@ -35,6 +36,7 @@ def main():
     finally:
         resource.unlink(missing_ok=True)
         target.write_bytes(original)
+    stamp(args.output)
     print(f"已生成：{args.output}（{args.output.stat().st_size:,} 字节）")
 
 

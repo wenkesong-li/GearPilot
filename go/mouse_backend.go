@@ -44,6 +44,9 @@ func deviceFeatures(d device) mouseFeatures {
 	}
 	c := mouseCapabilities[d.PID]
 	f := mouseFeatures{Battery: d.Info.Battery, SeparateAxes: true, PollRates: c.PollRates}
+	if c.DPIReadOnly {
+		f.DPIReadOnly, f.DPIReason = true, snapshotReason
+	}
 	if c.MaxDPI > 0 {
 		f.DPIRanges = []dpiRange{{100, c.MaxDPI, 1}}
 	}

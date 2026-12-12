@@ -12,7 +12,7 @@ body:
     attributes:
       label: 鼠标型号 / Mouse model
       description: 请填写品牌和完整商品型号，不需要序列号。
-      placeholder: 例如：品牌 + 型号
+      placeholder: 例如迈从 A7 Pro、罗技 GPW5 或 VGN 蜻蜓 F2 Master+
     validations:
       required: true
   - type: input
@@ -24,11 +24,17 @@ body:
     validations:
       required: true
   - type: input
+    id: usb_ids
+    attributes:
+      label: USB 标识 / VID and PID
+      description: 从「设备详情」复制 VID 和 PID 即可。请勿粘贴设备 ID 或序列号。
+      placeholder: 5253 / 1021
+  - type: input
     id: version
     attributes:
       label: 程序版本与 Windows 版本 / Versions
       description: 填写正在使用的程序版本及 Windows 版本。
-      placeholder: 程序版本：…；Windows 版本：…
+      placeholder: Mouse Control 5.0.0 / Windows 11 x64
     validations:
       required: true
   - type: textarea

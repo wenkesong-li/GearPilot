@@ -1,6 +1,6 @@
-# 罗技接收器目录与只读路由
+# 罗技接收器目录与只读路由 · 5.0.0
 
-核对日期：2026-09-29。本文件记录源码依据及实现边界，不是 Windows 真机兼容名单。只读请求也通过 HID Output 写报告，但不修改配对、通知配置、板载模式或设备设置。
+本页记录 Windows HID 的接口选择与接收器路由。只读查询也需要发送 HID Output 报告。扫描不会改变配对、通知、板载模式或设备设置。
 
 ## 固定来源
 
@@ -10,9 +10,9 @@
 
 ## 静态目录
 
-`go/logitech_receiver_catalog.go` 的 `logitechReceiver(pid)` 仅用于已经确认 `VID=046D` 的物理设备。共 34 个已知接收器相关 PID，其中 23 个允许普通只读槽位探测，11 个旧协议条目仅识别。
+[接收器目录](../go/logitech_receiver_catalog.go)只对 `VID=046D` 生效。共有 35 个标识，24 个提供槽位探测，11 个旧协议标识只做识别。
 
-`Slots` 是本程序有界扫描的最后一个槽位编号；`MaxDevices` 是目录容量默认值。两者不能等同：Solaar 的普通接收器遍历 `1..7`，明确说明有些设备槽位超过最大配对数；Linux 同样使用 `DJ_DEVICE_INDEX_MAX=7`。不能因为 LIGHTSPEED 默认容量为 1 就忽略槽位 2..7。容量读取成功也不证明槽位连续。
+`Slots` 表示最大探测槽号，`MaxDevices` 表示默认配对容量。普通接收器即使容量为 1 也可能使用高编号槽位。`C54D` 优先尝试槽位 1，成功识别在线鼠标时提前结束，否则仍可继续探测。`C54F` 用直通模式。
 
 | Family | PID（十六进制） | Slots | MaxDevices | 依据/例外 |
 | --- | --- | --- | --- | --- |
@@ -22,6 +22,7 @@
 | nano | C534 | 7 | 2 | Solaar 明确默认容量 2；可能无接收器序列号 |
 | lightspeed | C539、C53A、C53D、C53F、C541、C545、C547、C54D | 7 | 1 | Solaar；C53A 是 POWERPLAY |
 | lightspeed | C543 | 7 | 1 | Linux 补充；容量 1 仅为保守默认值，不能用于限制扫描 |
+| lightspeed | C54F | 1 | 1 | HID++ 2 直通，跳过配对寄存器 |
 | 27mhz | C513、C517、C51B | 0 | C517=4，其余未知 | Linux 明确旧协议；C51B 与 Solaar Nano 分类冲突，采用 Linux 特殊分类 |
 | legacy-bluetooth | C70A、C70E、C713、C714、C71B、C71C、C71E、C71F | 0 | 未知 | Linux 的 MX5000/MX5500/diNovo USB 蓝牙桥；不能按普通接收器归并与查询 |
 
@@ -30,9 +31,9 @@ Solaar 另有 `17EF:6042` 的 Lenovo 接收器；它不是 `046D:6042`，故没�
 ## Windows 识别与安全探测边界
 
 1. 枚举 HID collection，用零访问权限句柄读取 `HidD_GetAttributes` 和 HID caps，先确认真实 VID/PID。按物理 USB 实例归并；同 PID 的多个实例必须分开。
-2. 已知普通接收器允许在其 vendor 通道查询配对表和指定槽位；非接收器只有同一物理组含 Generic Desktop / Mouse（UsagePage `01`，Usage `02`）时才探测 HID++。纯键盘、摄像头、耳机组不因 VID=046D 而被主动探测。
-3. 通道应确认为 vendor UsagePage `FF00`，并有对应 report `10`/7 字节、`11`/20 字节或 `12`/64 字节的 Input/Output。不同 collections 的长短报告可能分离，不能仅使用第一个。Windows 的 caps 长度包括 Report ID；不要额外前置零。
-4. 配对表只能证明存在配对记录，不能证明鼠标在线。成功获取鼠标/轨迹球类型后才进入其后端；键盘记录不进入鼠标设置。配对记录缺失不能在所有 LIGHTSPEED/Nano 上直接当作空槽，仍可有界只读 ping，并保留未确定类型的边界。
+2. 非接收器须有 Generic Desktop / Mouse 集合（`01/02`）或命中精确的有线鼠标 PID。通用厂商 ID 无法证明鼠标身份。明确返回键盘、接收器等类型时，不进入鼠标设置流程。
+3. 通用控制集合为 `FF00`，描述符须提供相应的 `10` / 7、`11` / 20 或 `12` / 64 字节报告。输入和输出集合可以分离。`C54F` 和有线 `C0A9` 另支持 `FF43:0301` 与 `FF43:0302`，分别严格校验 7 字节短报告与 20 字节长报告。
+4. 普通接收器先查配对记录，再向候选槽位发送只读 ping。`C54D` 与 `C54F` 的 1 号槽先发 HID++ 2 长报告，失败时再尝试常规报告。`C54D` 可回到配对表路径。`C54F` 跳过 HID++ 1 配对寄存器。旧配对记录不能作为鼠标在线的依据。
 5. 逻辑身份至少包含物理父设备 ID 和槽位；有可靠 WPID/serial 时一并记录。重新配对可把同一槽位换成另一只设备，不能单靠 `PID+slot` 沿用旧能力缓存或设置目标。
 
 [Microsoft HidD_GetAttributes](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/hidsdi/nf-hidsdi-hidd_getattributes) 明确返回 collection 的属性；[HIDAPI Windows 实现](https://github.com/libusb/hidapi/blob/master/windows/hid.c) 使用该函数取 VID/PID，并用父节点 CompatibleIds 判断总线类型。
@@ -82,11 +83,11 @@ Bolt 的 selector 使用 `base+n`，普通配对使用 `base+n-1`，不能共享
 - [POWERPLAY](https://github.com/libratbag/libratbag/blob/b8d4d3ca1f4d6b23c664ffee2888b8eb669bee21/data/devices/logitech-g-powerplay.device) 的 `405F` 使用 index 7，说明高编号可能是配件，必须再检查设备类型，不能全部当鼠标。
 - G915/G915 TKL 的 index 1 是键盘范围，本鼠标工具不据此主动探测键盘。
 
-其余直连鼠标先用 `FF`，不要把所有设备都改成 1。Solaar 允许 Bluetooth 的 `FF` 请求以 `00` 地址响应；Windows 层应只在已确认的蓝牙直连通道启用该例外，并继续匹配 nonce、feature/function、softwareID。接收器槽位不能普遍放宽为 `addr XOR FF`。
+其他直连鼠标先用 `FF`。已收录的 G 系列在必要时可回退地址 1。蓝牙仅在确认物理组后接受 `FF` 请求返回 `00`，仍校验 nonce、feature、function 和 Software ID。此例外不适用于无线接收器。
 
 ## 目录验证
 
-本文件和静态接收器目录不声明任何 transport/backend；纯协议查询由 HID++ 后端统一负责。目录测试覆盖 34 个条目数量、普通/特殊分类、槽位与容量边界及非接收器 PID 拒绝。此检查不证明 Windows HID 收发、接收器实际配对表或蓝牙真机可用。
+目录验证覆盖接收器族、槽位和容量边界。另见[新接收器模拟测试](../go/logitech_gaming_test.go)和[接收器发现测试](../go/logitech_discovery_test.go)。USB 直通识别参考 [Solaar 的直通支持](https://github.com/pwr-Solaar/Solaar/pull/3352) 与 [MyFinder](https://github.com/wushuai0802/myfinder-device-battery/tree/main/engine/providers)。
 
 ## Windows 传输补充
 

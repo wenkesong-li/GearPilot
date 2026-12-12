@@ -1,137 +1,88 @@
-# MouseControl · Razer, Logitech & MCHOSE Mouse Utility
+# Mouse Control 5.0.0
 
-[中文](README.md) · **English** · [Download](https://github.com/Vex9th/mouse-control/releases/latest) · [Report an issue](https://github.com/Vex9th/mouse-control/issues/new?template=bug_report.yml)
+[简体中文](README.md) · **English** · [Published builds](https://github.com/wenkesong-li/mouse-control/releases) · [Device catalog](docs/COMPATIBILITY.md) · [Report a problem](https://github.com/wenkesong-li/mouse-control/issues/new?template=bug_report.yml)
 
-A lightweight **Windows mouse battery monitor and settings tool** for **Razer and Logitech** mice. Check battery level, charging status, current DPI and polling rate, then adjust supported settings through a desktop GUI or CLI. Multiple devices are identified separately. MCHOSE new-protocol mice have experimental read-only support.
+Check mouse battery, DPI and polling rate on Windows. The system tray and taskbar follow the selected mouse. On supported devices, you can change settings, restore a saved combination or apply the same DPI to several mice.
 
-**The application interface and CLI messages are currently in Simplified Chinese.** This README provides English installation and usage instructions.
+![Light layout with five devices, battery level, sensitivity and polling rate](docs/images/overview.png)
 
-![MouseControl desktop GUI showing battery, DPI and polling-rate controls](docs/images/overview.png)
+The desktop UI is in Chinese. Screenshots show the 5.0.0 preview with sample data. Open **设备详情** (Device details) to check what your mouse actually reports.
 
-*The screenshot uses demo data. Actual readings and available settings depend on the connected device.*
+## Install or upgrade
 
-## Download and run
-
-For **Windows 10 / 11 x64**. Download from [Releases](https://github.com/Vex9th/mouse-control/releases/latest):
+Use Windows 10 or 11 x64. Exit the previous version from the tray before upgrading. Look for the version tag on the release page. The files built for 5.0.0 are listed below.
 
 | File | Purpose |
 | --- | --- |
-| `MouseControl-1.5.2-windows-x64.zip` | Portable GUI. Extract and run `MouseControl.exe`. |
-| `RazerBattery-1.5.2-windows-x64.zip` | Portable CLI, help and third-party notices. Extract and run `RazerBattery.exe` for the interactive menu. |
-| `SHA256SUMS.txt` | SHA256 checksums for the downloads. |
+| `MouseControl-5.0.0-windows-x64.msi` | Per-user installation with a Start menu shortcut. |
+| `MouseControl-5.0.0-windows-x64.zip` | Portable desktop build. Extract it and run `MouseControl.exe`. |
+| `RazerBattery-5.0.0-windows-x64.zip` | Multi-brand CLI with its original executable name. |
+| `SHA256SUMS.txt` | Checksums for the MSI, both archives and third-party notices. |
 
-The GUI requires **Microsoft Edge WebView2 Runtime**. Windows 11 includes it; if missing, install the Evergreen Runtime from [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/). Running the application does not require Node.js, Python or Go.
+The GUI requires [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Fonts and UI assets are embedded. Go, Node.js and Python are only needed for development.
 
-1. Connect your mouse or wireless receiver and launch the application.
-2. Select the device at the top to inspect battery, DPI and polling rate.
-3. Enter a DPI value or select a polling rate, then click the corresponding apply button. The application reads the value back to confirm it.
-4. Open “设备详情” (Details) for the complete device identity, capabilities and errors. Device lists and long messages use pagination.
+## Device support in 5.0
 
-No background service, account or startup entry is installed. The GUI and Chinese font are embedded in the executable, without a local HTTP server or online font dependency. Refresh manually or enable a 30-second interval; automatic refresh pauses while there are unapplied edits.
+| Family | Coverage |
+| --- | --- |
+| Razer | 127 USB product IDs across mice and receivers. Battery, DPI and polling capabilities vary. Naga V3 Pro and Basilisk V4 HyperSpeed have new read-only USB support. |
+| Logitech | HID++ discovery for GPW generations 1–5, G-series, MX and compatible trackballs. PRO X2 SUPERSTRIKE (GPW5) supports read-only USB and LIGHTSPEED queries, including selected onboard profile data. |
+| MCHOSE | Original A7 Pro, A7 V2 and V3 variants, and selected A5, K7, L7, M7, G3, G7 and V7 models. Battery, DPI and rate are read-only where available. |
+| VGN | Selected Dragonfly F1, F2, 3 and King variants report battery. F2 Master+ can also report DPI and rate. |
+| VXE and ATK | Battery queries for selected R1, MAD R, F1, X1 and A9 devices and NANO receivers. |
+| SteelSeries | Battery and charging on selected Aerox, Prime and Rival devices. |
 
-## Features
+A product ID can represent a receiver or a cable connection. One model may have multiple IDs. The 5.0 hardware check used a Razer Viper V3 Pro receiver. GPW5, A7 Pro and Dragonfly support was tested with public protocol records and simulations. See the [compatibility tables](docs/COMPATIBILITY.md) for exact IDs and limitations.
 
-- **Battery monitoring:** Percentage and charging state where available; otherwise the actual battery level or voltage. Missing readings are not displayed as 0%.
-- **DPI control:** Device-reported ranges and steps, with separate X/Y values on devices that support them.
-- **Polling-rate control:** Available rates come from device capabilities. Some devices expose 125–8000 Hz.
-- **Multiple devices:** Distinct device identities, including separate slots on supported Logitech receivers.
-- **GUI and CLI:** A compact Vue 3 + Naive UI desktop interface, interactive CLI menu, one-shot queries and periodic output.
-- **Compact layout:** Default client area of 900×480 logical pixels, minimum 760×440. Device lists, details and long messages are paginated.
-- **Read-back verification:** Unchanged values skip writes. Timeouts and mismatches remain visible errors; settings are not automatically retried.
-- **Diagnostics:** View and copy reports from an error dialog or “诊断日志” (Diagnostics) at the bottom. Open the GitHub issue template and submit the report yourself.
+![GPW5 preview in the dark layout with read-only controls](docs/images/gpw5.png)
 
-## Compatibility
+## Using the desktop app
 
-| Device or connection | Implementation | Verification |
-| --- | --- | --- |
-| Razer USB / wireless receivers | 113 mouse-related PIDs; XY DPI support for 101, polling-rate support for 104 | DeathAdder V4 Pro wireless has hardware read and settings/restore tests. Other entries primarily rely on protocol references. |
-| Logitech HID++ 2.x mice and trackballs | Dynamic discovery of battery, DPI and polling-rate features | Protocol simulation tests; no Logitech hardware verified by this project yet. |
-| LIGHTSPEED / POWERPLAY / Unifying / Bolt / Nano | Known receiver discovery, slot queries and mouse identity checks | 34 receiver-related PIDs; some legacy entries are identification-only. |
-| Logitech direct USB / Bluetooth | Queries when Windows exposes a usable HID++ channel | Specific devices and Bluetooth paths still require hardware testing. |
-| MCHOSE new-protocol USB / 2.4 GHz | 14 mouse PIDs and 3 receiver PIDs; battery, current DPI and polling rate reads | Experimental, based on the official web driver; protocol simulations only, no real-device verification; settings disabled |
-| HID++ 1.x / generic HID / legacy proprietary protocols | Identification or legacy battery readings where implemented | Unsupported settings remain unavailable. |
+1. Wake the mouse and click **刷新** (Refresh). Select a mouse in **我的设备** (My devices). Click the section heading to collapse the list.
+2. On a writable mouse, set a DPI or polling rate and use its Apply button. The app checks the device and reads the setting back. Refresh after an uncertain result.
+3. Open **配置历史** (History) to add a note, restore settings or delete a record. Identical combinations merge. Each device retains all named records and its latest 30 unnamed records. Restoring affects only that device.
+4. Open **多设备同步** (Sync) to choose targets for the next DPI changes. The app checks ranges, steps, independent axes and write access. Turn sync off or change the primary device to clear the selection. Polling rate and history restoration remain local to the selected mouse.
+5. Under **应用设置** (Settings), choose startup, automatic refresh, close behavior and battery indicators. Keep the app on the taskbar to see its badge or progress bar. Hiding to the tray removes the taskbar button.
 
-**A catalog entry or implemented protocol is not a guarantee that every model, connection or feature works.** The project does not manage keyboards, headsets, button remapping, macros, lighting, firmware updates or complete onboard profiles. It is not a full replacement for Razer Synapse, Logitech G HUB or Options+.
+| Configuration history | Battery display |
+| --- | --- |
+| ![Named settings and restore controls](docs/images/history.png) | ![Tray, taskbar and low-battery settings](docs/images/battery.png) |
 
-Detailed technical references are currently in Chinese: [Razer models and protocols](docs/MOUSE_PROTOCOL.md), [Logitech HID++](docs/LOGITECH_PROTOCOL.md), [receivers and Bluetooth](docs/LOGITECH_RECEIVERS.md), [MCHOSE protocol and supported models](docs/MCHOSE_PROTOCOL.md), [read-only MCHOSE capture instructions](docs/MCHOSE_CAPTURE.md), and [verification scope](docs/COMPATIBILITY.md).
+**主题与样式** (Appearance) offers system, light and dark themes, four accent colors and two layouts. Closing the window can minimize it, hide it in the tray or exit. You can save your choice.
 
-## CLI usage
+## Troubleshooting
+
+- **Only a receiver appears.** Wake the mouse and refresh. Test the receiver and cable separately. A shared receiver ID such as `046D:C54D` cannot identify the paired model on its own.
+- **Only battery is available.** Check Device details. Some interfaces expose only battery. For MCHOSE, close M HUB or the browser driver before retrying. The original A7 Pro and A7 V3 use different protocols.
+- **Controls are disabled.** Firmware, connection type, an occupied interface or onboard mode can restrict access. GPW5 live readings can lag behind profile changes. The app never switches onboard mode automatically.
+- **Reporting a problem.** Include the app version, full mouse model, connection, USB VID/PID and error text. Redact device paths, serial numbers and personal details.
+
+![MCHOSE A7 Pro details in a single dialog](docs/images/details.png)
+
+## CLI
+
+Extract the CLI archive and run the executable from PowerShell. Without arguments it opens an interactive menu when attached to a console.
 
 ```powershell
-# Read once
 .\RazerBattery.exe -once
-
-# Show complete device identity, capabilities and errors
 .\RazerBattery.exe -details
-
-# Refresh every 30 seconds
 .\RazerBattery.exe -watch 30
-
-# Set DPI, with optional separate X/Y values
-.\RazerBattery.exe -set-dpi 1600
-.\RazerBattery.exe -set-dpi 1600,1200
-
-# Set polling rate
-.\RazerBattery.exe -set-rate 1000
-
-# Show the device catalog and help
 .\RazerBattery.exe -supported
 .\RazerBattery.exe -h
 ```
 
-Running without arguments opens the Chinese interactive menu. When input or output is redirected, the default is a single query. For multiple connected devices, settings commands require the full device ID copied from `-details`:
+For writable devices, select the full ID shown by `-details`. This is required when several mice are connected.
 
 ```powershell
-.\RazerBattery.exe -set-dpi 1600 -device 'full-device-id-from-details'
+.\RazerBattery.exe -device 'full device ID' -set-dpi 1600
+.\RazerBattery.exe -device 'full device ID' -set-dpi 1600,1200
+.\RazerBattery.exe -device 'full device ID' -set-rate 1000
 ```
 
-A disconnected selection never redirects a setting to another mouse. Some Razer devices persist DPI changes. Logitech devices in onboard mode may reject settings; the application does not switch modes or write profile flash automatically.
+## Development
 
-## FAQ
+[Build and packaging](docs/DEVELOPMENT.md) · [Frontend preview](frontend/README.md) · [Browser feasibility](docs/WEB_FEASIBILITY.md) · [Third-party notices](docs/THIRD_PARTY_NOTICES.txt)
 
-**Does it need to keep running?** No. Open it to read or change settings and close it when finished. There is no resident service or automatic startup.
+Protocol notes cover [Razer](docs/MOUSE_PROTOCOL.md), [Logitech HID++](docs/LOGITECH_PROTOCOL.md), [receiver routing](docs/LOGITECH_RECEIVERS.md), [MCHOSE](docs/MCHOSE_PROTOCOL.md) and [VGN, VXE and ATK](docs/VGN_PROTOCOL.md).
 
-**Why is a value unknown or unavailable?** The mouse may be asleep, disconnected or powered off, or its current connection may not expose that feature. Move the mouse and refresh. If an error remains, view and copy its report from the error dialog or “诊断日志” (Diagnostics) at the bottom. Battery levels or voltages are not converted into fabricated percentages.
-
-**Can it run alongside vendor software?** Applications may compete for the same device channel or settings. If communication fails, close other mouse-management software before retrying a read. All coexistence combinations have not been tested.
-
-**Is there a browser version?** This release is a Windows desktop application. A browser version could reuse the Vue UI, but would need a separate WebHID transport, permission flow and device testing. The Go Windows HID backend cannot run directly in a web page.
-
-## Automatic builds
-
-Pushes to `main`, pull requests and manual [Actions](https://github.com/Vex9th/mouse-control/actions/workflows/windows.yml) runs test and build both Windows x64 applications. Artifacts include portable GUI and CLI ZIPs, licenses and SHA256 checksums, retained for 7 days. New commits cancel older runs for the same branch.
-
-A matching `v*` source-version tag creates a Release automatically; existing releases are never overwritten. CI does not access real mice, run settings tests or copy files to personal computers.
-
-MCHOSE support is limited to the documented new protocol. Other G3/G7 protocol families and Bluetooth are not covered; actual device compatibility remains unverified.
-
-## Build from source
-
-Requires Go 1.23+, Node.js 22.12+, Bun and Python 3. Windows x64 is recommended for building and validating runtime behavior.
-
-```powershell
-git clone https://github.com/Vex9th/mouse-control.git
-cd mouse-control
-
-# Frontend tests, type checking, bundling and Windows GUI build
-python scripts/build-gui.py
-
-# Go tests and standalone CLI
-cd go
-go test ./...
-go build -trimpath '-ldflags=-s -w' -o ../dist/RazerBattery.exe .
-```
-
-The GUI is written to `dist/MouseControl.exe`. Dependency versions are recorded in the project lockfiles. The first build needs network access to download dependencies. macOS and Linux can cross-compile the Windows GUI; a successful cross-build does not prove Windows runtime behavior. See the [development guide](docs/DEVELOPMENT.md) for preview, native tests and packaging.
-
-## Feedback and references
-
-When an error occurs, open its dialog or “诊断日志” (Diagnostics) at the bottom and click “复制诊断日志” (Copy diagnostics). “提交 Issue” (Report an issue) opens the fixed [GitHub issue template](https://github.com/Vex9th/mouse-control/issues/new?template=bug_report.yml). Fill in the mouse model, connection type, application and Windows versions, reproduction steps and actual result, then paste the report into Diagnostics. Review and submit the issue yourself; the application never sends logs or creates an issue automatically.
-
-Reports are automatically redacted, but review their contents before posting. Account details, serial numbers and full device paths are not needed. If the application cannot open or the report cannot be copied, explain that in the template.
-
-Local errors are stored in a single `%LOCALAPPDATA%\MouseControl\logs\error.log` file, limited to 20 records and 128 KiB. Consecutive duplicate errors are merged with an occurrence count. If saving fails, the application reports the failure and still lets you copy the current in-memory diagnostic report.
-
-Maintained by [Vex9th](https://github.com/Vex9th). Protocol references include [OpenRazer](https://github.com/openrazer/openrazer), [Logitech HID++ documentation](https://github.com/Logitech/cpg-docs), [Solaar](https://github.com/pwr-Solaar/Solaar), [libratbag](https://github.com/libratbag/libratbag), Linux HID drivers and the [official MCHOSE web driver](https://www.mchose.com.cn/#/connectDevice). Pinned versions and field references are documented in the protocol guides. Dependency and font licenses are preserved in [Third-party notices](docs/THIRD_PARTY_NOTICES.txt).
-
-This project is not affiliated with Razer, Logitech or MCHOSE. Brand and product names belong to their respective owners.
+[文可颂 on GitHub](https://github.com/wenkesong-li)

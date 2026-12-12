@@ -1,3 +1,4 @@
+import { version } from '../package.json'
 import { currentValues, valuesKey, restoreStatus } from './profiles'
 import type { MouseAPI, MouseDevice, MouseProfile } from './types'
 const demoDevice: MouseDevice = {
@@ -20,10 +21,20 @@ export function createDemoAPI(stress = false): MouseAPI {
     unavailable.dpi = { x: null, y: null, error }
     unavailable.rate = { hz: null, error }
   } else {
-    devices.push({ ...structuredClone(demoDevice), id: 'demo:mchose:a7', name: '迈从 A7 V3', vendor: 'mchose', vid: 0x3837, pid: 0x4030,
-      capabilities: { ...structuredClone(demoDevice.capabilities), dpiRanges: [{ min: 1, max: 26000, step: 1 }], dpiReadOnly: true, rateReadOnly: true,
-        dpiReason: '迈从实验性支持，当前仅提供读取。', rateReason: '迈从实验性支持，当前仅提供读取。' },
-      notes: ['仅用于界面预览；迈从协议尚无真机验证。'] })
+    const samples = [
+      { vendor: 'logitech', name: '罗技 GPW5 · PRO X2 SUPERSTRIKE', vid: 0x046d, pid: 0xc54d, max: 44000, dpi: 800, hz: 4000, percent: 82 },
+      { vendor: 'mchose', name: '迈从 A7 Pro', vid: 0x5253, pid: 0x1021, max: 26000, dpi: 1600, hz: 1000, percent: 71 },
+      { vendor: 'vgn', name: 'VGN 蜻蜓 F2 Master+', vid: 0x3554, pid: 0xfb56, max: 26000, dpi: 1200, hz: 2000, percent: 56 },
+    ] as const
+    for (const m of samples) {
+      const reason = '此型号仅支持读取，无法修改或同步设置'
+      devices.push({ ...structuredClone(demoDevice), id: 'demo:' + m.vendor + ':' + m.pid, name: m.name,
+        vendor: m.vendor, vid: m.vid, pid: m.pid, battery: { ...demoDevice.battery, percent: m.percent },
+        dpi: { x: m.dpi, y: m.dpi, error: '' }, rate: { hz: m.hz, error: '' },
+        capabilities: { ...structuredClone(demoDevice.capabilities), separateAxes: m.vendor === 'logitech',
+          dpiRanges: [{ min: 100, max: m.max, step: 50 }], dpiReadOnly: true, rateReadOnly: true,
+          dpiReason: reason, rateReason: reason }, notes: ['演示数据，仅用于界面预览。'] })
+    }
   }
   const records = new Map<string, MouseProfile[]>()
   function remember(d: MouseDevice, note?: string) {
@@ -35,6 +46,14 @@ export function createDemoAPI(stress = false): MouseAPI {
     records.set(d.id, [entry, ...list.filter(p => p !== old)].filter(p => p.note || ++unnamed <= 30))
   }
   let scans = 0
+  if (!stress) {
+    const d = structuredClone(demoDevice)
+    for (const [dpi, rate, note] of [[800, 1000, '精细绘图'], [2400, 500, '双屏办公'], [1600, 1000, '日常使用']] as const) {
+      d.dpi.x = d.dpi.y = dpi
+      d.rate.hz = rate
+      remember(d, note)
+    }
+  }
   const wait = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 420))
   return {
     async history(id, action, values, note) {
@@ -64,7 +83,7 @@ export function createDemoAPI(stress = false): MouseAPI {
     async scan() {
       await wait()
       if (stress && scans++ > 0) throw new Error('压力预览的完整错误开始。' + '设备未响应，保留上次读数；不要重发设置，请检查连接。'.repeat(35) + '压力预览的完整错误结束')
-      return { version: '3.0.0', scannedAt: new Date().toISOString(), devices: structuredClone(devices) }
+      return { version, scannedAt: new Date().toISOString(), devices: structuredClone(devices) }
     },
     async setDPI(id, x, y) { await wait(); const d = devices.find(d => d.id === id); if (!d) throw new Error('演示设备已断开'); const changed = d.dpi.x !== x || d.dpi.y !== y; remember(d); d.dpi = { x, y, error: '' }; remember(d); return { changed, message: '演示：DPI 读回确认', device: structuredClone(d) } },
     async setRate(id, rate) { await wait(); const d = devices.find(d => d.id === id); if (!d) throw new Error('演示设备已断开'); const changed = d.rate.hz !== rate; remember(d); d.rate = { hz: rate, error: '' }; remember(d); return { changed, message: '演示：回报率读回确认', device: structuredClone(d) } },

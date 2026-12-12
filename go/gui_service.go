@@ -230,7 +230,9 @@ func guiReadDevice(d device) guiDevice {
 		cap.DPIRanges = append(cap.DPIRanges, guiDPIRange{v.Min, v.Max, v.Step})
 	}
 	result := guiDevice{ID: d.ID, Name: deviceName(d), Vendor: "razer", Connection: d.Info.Connection, VID: deviceVID(d), PID: d.PID, Status: "identified", Capabilities: cap, Notes: append([]string{}, f.Notes...)}
-	if result.VID == 0x046d {
+	if d.Vendor != "" {
+		result.Vendor = d.Vendor
+	} else if result.VID == 0x046d {
 		result.Vendor = "logitech"
 	} else if result.VID == steelVID {
 		result.Vendor = "steelseries"

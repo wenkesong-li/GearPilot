@@ -103,6 +103,8 @@ jobs:
 
       - name: 收集 CLI 帮助并打包
         run: |
+          python scripts/stamp_version.py dist/RazerBattery.exe
+          if ($LASTEXITCODE -ne 0) { throw 'CLI 版本资源生成失败' }
           python -c "import pathlib, subprocess; pathlib.Path('dist/CLI_HELP.txt').write_bytes(subprocess.check_output(['dist/RazerBattery.exe', '-h'], stdin=subprocess.DEVNULL, timeout=30))"
           if ($LASTEXITCODE -ne 0) { throw 'CLI 帮助导出失败' }
           python scripts/release-package.py package

@@ -199,7 +199,7 @@ func discoverDevices() ([]device, error) {
 		}
 		devices[key] = &device{ID: key, PID: pid, Info: m}
 	}
-	other := vendorGroups{logitech: map[string]*logitechHIDGroup{}, mchose: map[string]*mchoseHIDGroup{}, steel: map[string]device{}}
+	other := vendorGroups{logitech: map[string]*logitechHIDGroup{}, mchose: map[string]*mchoseHIDGroup{}, steel: map[string]device{}, extra: map[string]*extraGroup{}}
 	if err := attachChannels(devices, &other); err != nil {
 		for _, d := range devices {
 			for _, c := range d.Channels {
@@ -214,6 +214,9 @@ func discoverDevices() ([]device, error) {
 	}
 	result = append(result, discoverLogitechDevices(other.logitech)...)
 	result = append(result, discoverMchoseDevices(other.mchose)...)
+	for _, g := range other.extra {
+		result = append(result, g.probe())
+	}
 	for _, d := range other.steel {
 		result = append(result, d)
 	}
@@ -234,6 +237,7 @@ func sortDevices(devices []device) []device {
 }
 
 type vendorGroups struct {
+	extra    map[string]*extraGroup
 	logitech map[string]*logitechHIDGroup
 	mchose   map[string]*mchoseHIDGroup
 	steel    map[string]device
@@ -276,6 +280,10 @@ func attachChannels(devices map[string]*device, other *vendorGroups) error {
 		}
 		path := syscall.UTF16ToString(chars)
 		lower := strings.ToLower(path)
+		if key, ok := extraPathID(lower); ok {
+			inspectExtraHID(info, &d, path, key, other.extra)
+			continue
+		}
 		switch {
 		case strings.Contains(lower, "vid_3837&pid_"):
 			inspectMchoseHID(info, &d, path, other.mchose)

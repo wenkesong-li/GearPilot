@@ -1,6 +1,6 @@
-# 罗技 HID++ 鼠标后端
+# 罗技 HID++ 鼠标后端 · 5.0.0
 
-核对日期：2026-09-29。实现按设备报告的 feature 和能力工作，不以单个鼠标型号白名单决定是否支持。当前完成的是通用协议实现与离线测试；没有罗技实机验证，不能把它当作全型号硬件兼容承诺。
+5.0 将型号识别与功能发现分开。已知 G 系列可按有线 PID 定位，其他设备通过实际 HID++ 回复发现。GPW5 使用独立的只读策略。协议模拟已覆盖相关路径，本轮未连接罗技实机。
 
 本文件描述现有实现。Windows collection、蓝牙与接收器目录见 [LOGITECH_RECEIVERS.md](LOGITECH_RECEIVERS.md)。
 
@@ -17,13 +17,13 @@
 
 `hidppTransport.Exchange` 单次发送请求并等待匹配回复。报告 ID `10/11/12` 的总长度分别为 `7/20/64` 字节，包括 Report ID。字段为 `[reportID, address, featureIndex, function|softwareID, payload...]`。请求参数多于 3/16 字节时分别选长/超长报告。只有长输出 collection 的设备由 Windows 层在首次发送前扩大报告，不在超时后重发。
 
-协议层严格匹配报告长度、地址、feature、function 和 Software ID；允许短请求返回长报告。`8F` 只有在短报告时才表示 HID++ 1 错误，长报告的 feature index `8F` 仍可合法；`FF` 是 HID++ 2 错误。错误携带的原 feature/function 也必须匹配。每次调用使用 800 ms 固定期限；无关事件不延长期限，读写都不自动重试。
+协议层校验长度、地址、feature、function 和 Software ID。短请求可以收到长回复。`8F` 仅在短报告中表示 HID++ 1 错误，长报告仍可使用索引 `8F`。`FF` 表示 HID++ 2 错误。每次交换有独立的 800 ms 期限，无关事件不会延长期限。部分新接收器探测先用长报告，失败才改用常规报告。写入不会自动重试。
 
 固定 Software ID 为 `C`，避开已知的 Linux `1`、OpenRGB `7`、libratbag `8`、LGSTrayEx `A`、Solaar `B`、G HUB `D` 与固件 `F`。四位 Software ID 不提供进程级唯一身份，两个本工具实例及迟到响应仍需传输层隔离；不能据此宣称完全消除干扰。
 
 Root 始终为索引 `0`：`fn10` 发送 `[0,0,随机 nonce]`，回复验证 major/minor/nonce；`fn00` 发送 feature ID 的大端字节。非 Root feature 返回索引 `0` 才表示缺失。超时、协议错误、短报文各保留原始原因，不转成“不支持”，也不因此尝试另一种协议。只有 ping 明确收到 HID++ 1 `INVALID_SUB_ID_COMMAND=1` 才降级到旧版。
 
-每个后端持有独立 feature 缓存与串行锁；写入前重新查询相关 feature 索引。地址支持直连 `FF` 和槽位 `1..7`。G Pro Wireless 的直连地址例外由 Windows 枚举调用 `SetDirectConnection()` 标识。蓝牙 `FF→00` 例外仅由确认同一蓝牙物理设备的传输层规范化，接收器地址不放宽。
+每个后端独立管理功能索引和串行锁，写入前会重新查询。USB 直连通常先寻址 `FF`，部分有线 G 系列会再探测地址 1。初代 GPW `C088` 直接使用 1。直连和无线由物理拓扑区分。蓝牙 `FF→00` 地址归一仅适用于已经确认的蓝牙通道。
 
 ## 名称、类型与身份
 
@@ -56,12 +56,12 @@ HID++ 1 仅读 `81/0D` 和 `81/07`；只有明确非法寄存器/命令错误才
 | --- | --- | --- |
 | `2201` | `fn00` 传感器数量；`fn10([sensor,0,0])` 返回单页七个完整 DPI word，忽略末 padding；`fn20(sensor)` 返回 sensor/current/default。 | `fn30([sensor,Xhi,Xlo])`；X=Y。current=0 时使用 default。 |
 | `2202` | `fn10(sensor)` byte2 bit0=独立Y、bit1=LOD；`fn20([sensor,direction,page])` 的三字节 header 后为 DPI 字节流；`fn50(sensor)` 读当前/默认 X、当前/默认 Y、LOD。 | `fn60([sensor,Xhi,Xlo,Yhi,Ylo,LOD])`；不支持 Y/LOD 的字段置0，支持 LOD 时先读并原样保留。 |
-| `8060` | `fn00` byte0 bit0..7 对应 1..8 ms；`fn10` byte0 为当前周期。 | `fn20(period_ms)`。3/6/7 ms 在整数 Hz 界面分别显示333/166/142，并附周期说明，写回仍使用原周期。 |
-| `8061` | `fn10` 大端两字节能力位图；`fn20` 当前索引。索引0..6依次为125/250/500/1000/2000/4000/8000 Hz。 | `fn30(index)`，不把索引当毫秒。 |
+| `8060` | `fn00` 的位 0–7 表示 1–8 ms 周期，`fn10` 首字节为当前周期。 | `fn20(period_ms)`。显示时采用整数 Hz，写回时仍使用周期。 |
+| `8061` | `fn10(link)` 返回大端两字节能力位图，`fn20(link)` 返回当前索引。USB 直连用 0，接收器用 1。索引 0–6 对应 125、250、500、1000、2000、4000、8000 Hz。 | `fn30(index)`。GPW5 禁用写入。 |
 
 DPI word 的 `E000|step` 是范围标记，前一个显式值为起点、后一个值为终点。步长0、倒序、缺终点等不启用控制。`2202` 最多32页，按上游累积字节流，允许 word 跨页；只检查已经确认的 sensor 字段，不猜 header 另外两字节的语义。`mouseFeatures.DPIRanges` 展示 X 轴范围，后端对 Y 轴用其独立报告的范围校验。
 
-设置流程：校验能力/范围→读取当前值→同值直接返回→复核唯一身份及 feature 索引→检查模式→单次写入→独立读取并比较。设备有 `8100` 时仅读 `fn20`；mode=2 host 才改值，mode=1 板载或未知模式会说明原因并停止。没有 `8100` 时无需模式检查。没有自动模式切换、配对、按键重映射、profile/flash 或固件写入。
+设置流程依次校验能力和范围，读取当前值，跳过同值，复核身份及功能索引，检查模式，单次写入，再独立读取并比较。有 `8100` 时，写前通过 `fn20` 验证模式，仅 host 模式 2 允许继续。板载模式 1 和未知模式会停止操作。遇到未知 LOD 时仍可读取合法 DPI，但不会发起无法保留原 LOD 的写入。程序不切换模式或写板载存储。
 
 写入超时/协议错误返回“结果未确认”，不重复写。写入已应答但读回失败或不一致也返回错误；`changed=true` 只表示指令已应答，不表示物理效果已验证。用户可重新读取或重新扫描，程序不执行猜测性恢复。
 
@@ -71,4 +71,12 @@ DPI word 的 `E000|step` 是范围标记，前一个显式值为起点、后一�
 
 尚未实现旧式非标准 DPI（例如 libratbag 的 G602 专用布局）、`0004`、太阳能事件订阅或新型非 HID++ 协议。此类设备可保留识别与其它独立功能，未确认布局不猜测写入。
 
-公开实测指出 [PRO X2 SUPERSTRIKE](https://github.com/mclol0/linux-superstrike/blob/main/REVERSE_ENGINEERING.md) 的 live DPI setter 可能无效，回报率 getter 也可能缓存。因此本工具只能证明命令和读回一致；真实 DPI 要按相同物理距离比较位移计数，真实回报率要在持续移动时测量输入报告频率。尚未取得本项目罗技真机样本，所有写入仍属于未经硬件验证的实现。
+## GPW5 与共享接收器
+
+[罗技商城型号对应关系](https://store.logitech.com.cn/Wap/Product/Detail/12400)与[本地映射](../go/logitech_gaming.go)可用于核对 GPW1、GPW2、GPW3、三种 GPW4 与 GPW5。GPW5 在 `0003` 中的型号记录可见 [Solaar 样本](https://github.com/pwr-Solaar/Solaar/blob/master/docs/devices/PRO%20X%202%20Superstrike%2040BD.txt)。型号标识 `40BD` / `C0A8` 与唯一身份分开使用。名称同时识别 `SUPERSTRIKE` 和部分固件报告的 `SUPERSTRIIKE`。单凭 `C54D` 不指定型号。
+
+1. 无线接收器先尝试槽位 1。长报告请求可以接收匹配的 7 字节短电量回复。`1004 fn10` 的前三字节含电量、等级和充电状态。确认 GPW5 后，即使精度位缺失也检查百分比。
+2. [板载查询](../go/logitech_gpw5.go)先检查 `8100` 模式、内存模型、5 个配置和 255 字节扇区。读取当前扇区开头 16 字节后再次核对扇区。回报率换算为 `125 << code` 并与设备档位交叉验证。可识别的双轴配置从偏移 9、11 读取小端 DPI。出厂 ROM 的默认档位不用于判断实时 DPI。
+3. 无法确认板载布局时使用实时接口，详情提示可能存在缓存。根据[独立实测](https://github.com/mclol0/linux-superstrike/blob/main/REVERSE_ENGINEERING.md)，固件应答成功也可能未生效。GPW5 禁用参数写入、同步和恢复。无论型号，显示的配置回报率都不等于实测输入频率。
+
+[GPW 系列回归测试](../go/logitech_gaming_test.go)覆盖有线地址回退、接收器、板载数据、短电量回复和键盘排除。

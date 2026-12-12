@@ -1,15 +1,15 @@
-# 鼠标 DPI 与回报率协议
+# 雷蛇 USB 鼠标协议 · 5.0.0
 
-能力目录固定于 OpenRazer `6820f9da169d354bc7e6e93a0aa8683a6bb75792`。`mouseCapabilities` 包含 **113 个鼠标相关 PID**（112 个鼠标条目和 HyperPolling 接收器 `00B3`），其中 **101 个支持本实现的 16 位 XY DPI 协议**，**104 个支持回报率读写**。这些数字代表源码依据，不代表全部经过 Windows 真机验证。型号识别继续来自 `models`；未知 PID 不猜测写入命令。
+[能力目录](../go/mouse_catalog.go)与[设备名称和电量目录](../go/catalog.go)共收录 **127 个鼠标或接收器 PID**。其中 76 个有电量查询，112 个有 DPI 读取（108 个可写），111 个有回报率接口。多数条目由 [OpenRazer](https://github.com/openrazer/openrazer/tree/d2ef6275b0a4b8accc30df10993dd0c2ed7f26dd) 核对，新增型号还参考 [OpenSnek](https://github.com/gh123man/OpenSnek/tree/ab9fbc2/OpenSnek/Sources) 与 [MyFinder](https://github.com/wushuai0802/myfinder-device-battery/blob/main/engine/providers/razer_profiles.py)。本轮在 `00C1` 上验证了电量、充电、DPI 和回报率读取。各 PID 的连接方式及验证程度不同。
 
 ## DPI 报文和边界
 
 - 读取：class `04`、command `85`、data size `07`。`arguments[0]` 通常为 `00`，仅 `002F` Imperator 和 `0039` Orochi 2013 为 `01`。对应 `DPILegacyRead`，这个名字不表示使用旧版 byte-DPI 协议。
 - 响应：`arguments[1:3]` 是 X、`arguments[3:5]` 是 Y，均为 16 位大端。去除 report ID 的 90 字节载荷中为 `[9:11]` 和 `[11:13]`；完整 91 字节 HID 报文中为 `[10:12]` 和 `[12:14]`。
 - 写入：class `04`、command `05`、data size `07`，参数为 `[01, X高, X低, Y高, Y低, 00, 00]`。**上游 `set_dpi_xy(variable_storage, ...)` 实际忽略 storage 入参，固定写 `VARSTORE=01`**。不能根据调用处 `NOSTORE` 宣称写入不会保存。
-- `DPITID` 同时用于读写。每个 PID 的 TID 与上限见下表；最大 DPI 取 daemon 类及其继承关系中的 `DPI_MAX`，下限 100 来自上游报文构造函数。只接受范围内整数，不静默截断；源码没有通用 50 DPI 等步长限制，也不能据此保证每个传感器的原生步长为 1。
+- 使用 `DPITID` 查询 16 位 X/Y。只接受 100 到型号上限的整数。`DPIReadOnly` 为真时，界面、同步和直接调用均不可写入。设备上报时仍会校验轴值。
 - 保持设置不变：先读当前 X/Y，只有两轴都等于请求时直接跳过写入。发送“同值”仍可能保存设备配置，不能当成零副作用验证。实际修改后重新读取两轴，设备返回值不同则明确报告，不伪造成功。若 CLI 使用单值 DPI，显式将 X/Y 都设为该值；不能为了验证而抹平原有不相等的两轴设置。
-- 12 个 PID 不启用该 DPI 协议：`0013 0015 0016 001F 0020 0029 002E 0036 0037 0038 0041 0042`。其中旧式 byte-DPI 使用 `04/81` 与 `04/01`；Orochi 2011 和 DeathAdder 3.5G 使用其他命令或缓存；Abyssus `0042` 没有 dpi 属性。
+- `0013 0015 0016 001F 0020 0029 002E 0036 0037 0038 0041 0042 005F 00EF 00F0` 不启用现代 DPI 查询。部分旧式 byte-DPI 使用 `04/81` 和 `04/01`，也有设备只提供缓存或完全没有 DPI 属性。
 
 证据：[DPI 读取分支与响应解析](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/driver/razermouse_driver.c#L2620-L2808)、[DPI 写入分支](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/driver/razermouse_driver.c#L2385-L2612)、[实际 DPI 报文构造](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/driver/razerchromacommon.c#L1208-L1264)、[daemon 上限校验](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/daemon/openrazer_daemon/dbus_services/dbus_methods/mamba.py#L155-L203)。
 
@@ -20,13 +20,13 @@
 | 旧版 | `00/85`，size `01`，参数全零 | `arguments[0]` | `00/05`，size `01`，`arguments[0]=编码` | `01=1000`、`02=500`、`08=125` Hz |
 | 新版 | `00/C0`，size `01`，`arguments[0]=00` | `arguments[1]` | `00/40`，size `02`，参数 `[选择字节, 编码]` | `01=8000`、`02=4000`、`04=2000`、`08=1000`、`10=500`、`40=125` Hz |
 
-新协议共有 8 个 PID：`0091 009E 009F 00B2 00B3 00BE 00BF 00C1`。这些条目都必须连续写两次，选择字节先 `00` 后 `01`；任何一步失败均保留错误并提示刷新核对，不自动重发；仅两步均应答成功后读回，不能把部分成功当成完成。不能把第二条命令自动省略。
+新回报率协议适用于 `0091 009E 009F 00B2 00B3 00BE 00BF 00C1 00E5 00E6`。写入时先选 `00` 再选 `01`，两次均成功后读回核对。任一步失败即停止。`00E5/00E6` 仅匹配 `MI_03`。
 
 - `PollTID` 专用于读取；`PollWriteTID` 用于唯一写入或首写；`PollSecondTID` 只用于第二次写入。
 - `0044/0045`（Mamba）读取 TID `FF`、写入 `3F`；`0086/0088`（Basilisk Ultimate）读取 `FF`、写入 `1F`。
 - 新版 `0091/00B3` 读取和首写 TID `1F`，第二次写入 `FF`；其他新版两次写入都为 `1F`。
 - 新协议并不意味着所有高频档位都可用：`009E` Viper Mini SE 有线只允许 125/500/1000 Hz；其余频率按对应 daemon `POLL_RATES`。未单独声明时，上游默认 125/500/1000 Hz。
-- 禁用 9 个 PID 的回报率功能：`0013 0016 0029` 依赖旧式状态/缓存；`0046 004C` 未绑定 poll_rate 属性；`00C7 00C8 00D0 00D1` 的 daemon 允许 250 Hz，但驱动选择旧版编码函数，250 会落入默认分支变成 500 Hz。该矛盾未独立解决前，`PollRates=nil`，不发送回报率命令。
+- 禁用回报率设置的条目见下表。部分旧型号没有相应属性，`00C7 00C8 00D0 00D1` 的旧编码存在 250 Hz 被错误映射的风险。`00E7/00E8/00EA/00EB` 仅开放电量与 DPI 读取。`00EF` 仅识别，`00F0` 只查电量。
 - 对合法列表之外的值直接拒绝，不能照抄上游构造函数“默认降为 500 Hz”的行为。读回未知编码也应报错，不能显示 0 Hz。
 
 证据：[回报率读取与每 PID TID](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/driver/razermouse_driver.c#L1838-L2040)、[回报率写入与双写](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/driver/razermouse_driver.c#L2048-L2229)、[两版报文与编码](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/driver/razerchromacommon.c#L1083-L1185)、[默认频率](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/daemon/openrazer_daemon/hardware/device_base.py#L114-L116)、[Pro Click V2 冲突声明](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/daemon/openrazer_daemon/hardware/mouse.py#L2081-L2135)。
@@ -50,9 +50,9 @@
 
 ## 逐 PID 能力表
 
-所有 DPI 行中的写 storage 均为 1；读 storage 仅标记“1”的两项例外。回报率 TID 按“读 / 首写 / 第二次写”排列，`—` 表示本版不启用。类名和行号指向同一版本的 `daemon/openrazer_daemon/hardware/mouse.py`，属性可能继承自父类。
+以下表格按 PID 排序。可写 DPI 的 storage 为 1。回报率 TID 依次表示读取、首写、第二次写入。`—` 表示没有启用该能力。旧型号链接保留原始 OpenRazer 代码位置，新增条目以源码目录为准。
 
-| PID | daemon 型号类 | DPI 上限 | DPI TID / 读 storage | 回报率协议 | 回报率 TID | Hz 档位 |
+| PID | 型号或上游类名 | DPI 上限 | DPI TID / 读 storage | 回报率协议 | 回报率 TID | Hz 档位 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `0013` | [RazerOrochi2011](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/daemon/openrazer_daemon/hardware/mouse.py#L741) | — | — | — | — | — |
 | `0015` | [RazerNaga](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/daemon/openrazer_daemon/hardware/mouse.py#L421) | — | — | 旧版 | `FF` / `FF` / — | 125/500/1000 |
@@ -90,6 +90,7 @@
 | `005B` | [RazerAbyssusV2](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/daemon/openrazer_daemon/hardware/mouse.py#L757) | 5000 | `FF` / 0 | 旧版 | `FF` / `FF` / — | 125/500/1000 |
 | `005C` | [RazerDeathAdderElite](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/daemon/openrazer_daemon/hardware/mouse.py#L583) | 16000 | `3F` / 0 | 旧版 | `3F` / `3F` / — | 125/500/1000 |
 | `005E` | [RazerAbyssus2000](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/daemon/openrazer_daemon/hardware/mouse.py#L787) | 2000 | `FF` / 0 | 旧版 | `FF` / `FF` / — | 125/500/1000 |
+| `005F` | Razer DeathAdder 2000 (Alt) | — | — | — | — | — |
 | `0060` | [RazerLanceheadTE](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/daemon/openrazer_daemon/hardware/mouse.py#L172) | 16000 | `3F` / 0 | 旧版 | `3F` / `3F` / — | 125/500/1000 |
 | `0062` | [RazerAtherisReceiver](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/daemon/openrazer_daemon/hardware/mouse.py#L1283) | 7200 | `1F` / 0 | 旧版 | `1F` / `1F` / — | 125/500/1000 |
 | `0064` | [RazerBasilisk](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/daemon/openrazer_daemon/hardware/mouse.py#L1060) | 16000 | `3F` / 0 | 旧版 | `3F` / `3F` / — | 125/500/1000 |
@@ -167,3 +168,16 @@
 | `00D4` | [RazerBasiliskMobileReceiver](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/daemon/openrazer_daemon/hardware/mouse.py#L1991) | 18000 | `1F` / 0 | 旧版 | `1F` / `1F` / — | 125/500/1000 |
 | `00D6` | [RazerBasiliskV3Pro35KPhantomGreenEditionWired](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/daemon/openrazer_daemon/hardware/mouse.py#L1747) | 35000 | `1F` / 0 | 旧版 | `1F` / `1F` / — | 125/500/1000 |
 | `00D7` | [RazerBasiliskV3Pro35KPhantomGreenEditionWireless](https://github.com/openrazer/openrazer/blob/6820f9da169d354bc7e6e93a0aa8683a6bb75792/daemon/openrazer_daemon/hardware/mouse.py#L1778) | 35000 | `1F` / 0 | 旧版 | `1F` / `1F` / — | 125/500/1000 |
+| `00DA` | Razer Cobra HyperSpeed (Wired) | 26000 | `1F` / 0 | 旧版 | `1F` / `1F` / — | 125/500/1000 |
+| `00DB` | Razer Cobra HyperSpeed (Wireless) | 26000 | `1F` / 0 | 旧版 | `1F` / `1F` / — | 125/500/1000 |
+| `00DE` | Razer Viper V3 Pro SE (Wired) | 35000 | `1F` / 0 | 旧版 | `1F` / `1F` / — | 125/500/1000 |
+| `00DF` | Razer Viper V3 Pro SE (Wireless) | 35000 | `1F` / 0 | 旧版 | `1F` / `1F` / — | 125/500/1000 |
+| `00E0` | Razer Orochi V2 2026 (Wireless) | 18000 | `1F` / 0 | 旧版 | `1F` / `1F` / — | 125/500/1000 |
+| `00E5` | Razer Viper V4 Pro (Wired) | 50000 | `1F` / 0 | 新版 | `1F` / `1F` / `1F` | 125/500/1000/2000/4000/8000 |
+| `00E6` | Razer Viper V4 Pro (Wireless) | 50000 | `1F` / 0 | 新版 | `1F` / `1F` / `1F` | 125/500/1000/2000/4000/8000 |
+| `00E7` | Razer Naga V3 Pro (Wired) | 50000（只读） | `1F` / 0 | — | — | — |
+| `00E8` | Razer Naga V3 Pro (Wireless) | 50000（只读） | `1F` / 0 | — | — | — |
+| `00EA` | Razer Basilisk V4 HyperSpeed (Wireless) | 33000（只读） | `1F` / 0 | — | — | — |
+| `00EB` | Razer Basilisk V4 HyperSpeed (Wired) | 33000（只读） | `1F` / 0 | — | — | — |
+| `00EF` | Razer DeathAdder V4 Pro Carbon Fiber Edition | — | — | — | — | — |
+| `00F0` | Razer DeathAdder V4 Pro Carbon Fiber Edition | — | — | — | — | — |

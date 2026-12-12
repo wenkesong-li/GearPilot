@@ -131,9 +131,6 @@ func decodeLogitechBattery(feature uint16, caps, p []byte) (reading, error) {
 		if err := requireHIDPPData(caps, 2); err != nil {
 			return r, err
 		}
-		if err := requireHIDPPData(p, 4); err != nil {
-			return r, err
-		}
 		if caps[1]&2 != 0 {
 			if p[0] > 100 {
 				return r, errors.New("统一电量百分比超出 0..100")

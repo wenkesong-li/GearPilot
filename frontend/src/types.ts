@@ -1,5 +1,5 @@
-export type Vendor = 'razer' | 'logitech' | 'mchose' | 'steelseries'
-export const vendorNames: Record<Vendor, string> = { razer: '雷蛇', logitech: '罗技', mchose: '迈从', steelseries: '赛睿' }
+export const vendorNames = { razer: '雷蛇', logitech: '罗技', mchose: '迈从', steelseries: '赛睿', vgn: 'VGN', vxe: 'VXE', atk: 'ATK' } as const
+export type Vendor = keyof typeof vendorNames
 export interface DPIRange { min: number; max: number; step: number }
 export interface Capabilities {
   battery: boolean

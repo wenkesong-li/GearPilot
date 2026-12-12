@@ -36,10 +36,13 @@ async function visitAuthor(event: MouseEvent) {
 const pages = ['常规', '外观', '电量显示', '支持的品牌', '关于我们'] as const
 const page = ref<typeof pages[number]>('常规')
 const brands = [
-  { vendor: 'razer', title: 'Razer', note: '支持电量与充电状态，部分型号可调节 DPI 和回报率。' },
-  { vendor: 'logitech', title: 'Logitech', note: '支持 HID++ 设备。电量精度和可调参数取决于设备与接收器。' },
-  { vendor: 'steelseries', title: 'SteelSeries', note: 'Aerox、Prime 和 Rival 部分型号实验性支持电量和充电状态。' },
-  { vendor: 'mchose', title: 'MCHOSE', note: '实验性只读。部分新协议型号可读取电量、DPI 和回报率。' },
+  { vendor: 'razer', title: 'Razer', note: '毒蝰、炼狱蝰蛇、巴塞利斯蛇等。电量、DPI 和回报率因型号而异。' },
+  { vendor: 'logitech', title: 'Logitech', note: 'GPW 至 GPW5（PRO X2 SUPERSTRIKE）、G502、G703 等。可调参数取决于 HID++ 接口和板载模式。' },
+  { vendor: 'mchose', title: 'MCHOSE', note: 'A7 Pro、A7 V2 / V3、L7、K7 等部分型号可读电量、DPI 和回报率。部分 A5、G3 仅可读电量。' },
+  { vendor: 'vgn', title: 'VGN', note: '蜻蜓 F1、F2、3、King 等部分型号可读电量。F2 Master+ 还可读 DPI 和回报率。' },
+  { vendor: 'vxe', title: 'VXE', note: 'R1、R1 Pro / Pro Max、MAD R 等部分型号可读电量。' },
+  { vendor: 'atk', title: 'ATK', note: 'F1、X1、A9 和部分 NANO 接收器可读电量。' },
+  { vendor: 'steelseries', title: 'SteelSeries', note: 'Aerox、Prime 和 Rival 部分型号可读电量和充电状态。' },
 ] as const
 const toggles = [
   ['startup', '登录 Windows 后启动', '静默启动到系统托盘'],
@@ -108,10 +111,10 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
         <dt>GitHub 主页</dt><dd><a :href="authorURL" target="_blank" rel="noopener noreferrer" @click="visitAuthor">{{ authorURL }}</a></dd>
       </dl>
     </section>
-    <div v-else-if="page === '支持的品牌'" class="brand-list">
-      <div v-for="b in brands" :key="b.vendor" class="brand-info">
+    <div v-else-if="page === '支持的品牌'" class="brand-list" tabindex="0" role="list" aria-label="各品牌支持的型号与功能">
+      <div v-for="b in brands" :key="b.vendor" class="brand-info" role="listitem">
         <BrandIcon :vendor="b.vendor"/>
-        <div><strong>{{ b.title }} · {{ vendorNames[b.vendor] }}</strong>
+        <div><strong>{{ b.title }}<template v-if="b.title !== vendorNames[b.vendor]"> · {{ vendorNames[b.vendor] }}</template></strong>
           <span v-if="devices.some(d => d.vendor === b.vendor && d.status === 'online')">已连接</span>
           <small>{{ b.note }}</small>
         </div>
@@ -194,7 +197,9 @@ select { color:var(--mc-ink); background:var(--mc-rail); border:1px solid var(--
 .sections { display:flex; gap:18px; border-bottom:1px solid var(--mc-line); margin-bottom:12px; }
 .sections button { background:none; color:var(--mc-muted); border:0; padding:4px 2px 10px; font:inherit; cursor:pointer; }
 .sections button[aria-pressed=true] { color:var(--mc-ink); box-shadow:inset 0 -2px var(--mc-accent); }
-.brand-info { display:flex; align-items:center; gap:18px; padding:6px 6px; }
+.brand-list { max-height:clamp(180px, 100vh - 205px, 540px); overflow-y:auto; scrollbar-gutter:stable; }
+.brand-list:focus-visible { outline:2px solid var(--mc-accent); outline-offset:2px; }
+.brand-info { display:flex; align-items:center; gap:16px; padding:10px 6px; }
 .brand-info + .brand-info { border-top:1px solid var(--mc-line); }
 .brand-info .brand-mark { font-size:34px; }
 .brand-info span:not(.brand-mark) { margin-left:12px; color:var(--mc-success); font-size:12px; }

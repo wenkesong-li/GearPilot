@@ -1,8 +1,77 @@
-# 开发与构建 / Development
+# Mouse Control 5.0.0 开发与构建
+
+[功能概览](../README.md) · [设备目录](COMPATIBILITY.md) · [前端](../frontend/README.md) · [第三方声明](THIRD_PARTY_NOTICES.txt)
+
+## 构建环境
+
+Windows 10 / 11 x64、Go 1.23+、Node.js 22.12+、Bun、Python 3.10+ 和 WebView2 Runtime。首次构建需要下载依赖。前端使用 `frontend/bun.lock`，Go 使用 `go/go.sum`。Windows GUI 是内嵌单页，不启动 HTTP 服务。
+
+## 版本与构建
+
+从仓库根目录运行下列 PowerShell 命令。Go 的 `version` 和 `frontend/package.json` 必须一致。演示数据和关于页面直接使用前端包版本，MSI 和文件属性由构建脚本读取同一版本。5.0 对应 `5.0.0` 和标签 `v5.0.0`。
+
+```powershell
+python scripts/release-package.py version --tag v5.0.0
+python scripts/build-gui.py
+python scripts/package-gui.py
+go -C go build -trimpath '-ldflags=-s -w' -o ../dist/RazerBattery.exe .
+python scripts/stamp_version.py dist/RazerBattery.exe
+python -c "import pathlib, subprocess; pathlib.Path('dist/CLI_HELP.txt').write_bytes(subprocess.check_output(['dist/RazerBattery.exe','-h'],stdin=subprocess.DEVNULL,timeout=30))"
+python scripts/release-package.py package --tag v5.0.0 --output dist/release-5.0.0
+```
+
+- `build-gui.py` 检查字体、安装锁定依赖、运行前端测试与类型检查、内嵌单页并调用 Go。临时 HTML 和图标资源在退出时恢复。已有最新前端产物时可加 `--skip-ui`。单页上限为 1,900,000 字节。
+- `package-gui.py` 使用 WiX 3.14 构建当前用户 MSI。找不到本地工具时会下载并检查固定哈希的便携版。安装内容包括程序、开始菜单快捷方式、使用说明和许可。升级前退出运行中的程序。
+- `stamp_version.py` 在 Windows 上写入 EXE 文件版本、产品版本和原始文件名。把版本写入放在打包和校验之前。GUI 构建已自动执行。
+- `release-package.py` 要求目标目录为空，防止混用版本。产出 MSI、桌面 ZIP、CLI ZIP、第三方声明与 `SHA256SUMS.txt`，同时检查 ZIP 内每个文件。
+
+直接使用 Go 编译时，`go:embed` 读取仓库中的 `go/gui_assets/index.html`。更新桌面 UI 或版本后，先运行完整 GUI 构建，再执行 `Copy-Item -LiteralPath frontend/dist/index.html -Destination go/gui_assets/index.html` 同步快照。发布版使用上面的构建脚本，以便写入图标、版本信息并验证单页大小。
+
+## 测试
+
+```powershell
+go -C go test -count=1 ./...
+go -C go test -count=1 -tags gui ./...
+go -C go vet -tags gui ./...
+python -m unittest discover -s scripts -p 'test_*.py'
+node --test scripts/test-mchose-capture.cjs
+.\scripts\test-prune-builds.ps1
+python scripts/update-ui-font.py
+```
+
+常规测试使用模拟传输和 Windows 命名管道。`RAZER_HARDWARE_TEST=1` 允许真实雷蛇设备只读测试。`RAZER_GUI_TEST=1` 使用已构建的 `frontend/dist/index.html`，运行 WebView2、Vue 和原生桥接只读集成测试。`RAZER_SETTINGS_TEST=1` 会改变指定 DeathAdder V4 Pro 的硬件参数后尝试恢复，日常回归保持关闭。实机与模拟验证分开记录在[兼容性表](COMPATIBILITY.md)。
+
+## 设备通信和界面
+
+| 层 | 入口和职责 |
+| --- | --- |
+| 设备枚举 | `go/hid_windows.go` 共用一次 HID 枚举，按物理父节点或容器分组。USB 产品标识不作为唯一设备身份。 |
+| 雷蛇 | `catalog.go`、`mouse_catalog.go` 决定每个 PID 的命令、上限和读写权限。详见[雷蛇协议](MOUSE_PROTOCOL.md)。 |
+| 罗技 | `logitech_discovery.go` 分配槽位，`logitech_gaming.go` 解析型号，`logitech_gpw5.go` 处理板载读取。见[协议](LOGITECH_PROTOCOL.md)和[接收器路由](LOGITECH_RECEIVERS.md)。 |
+| 迈从 | `mchose_protocol.go` 处理 4D 查询，`mchose_classic.go` 解析 11/12 Feature Report。详见[迈从协议](MCHOSE_PROTOCOL.md)。 |
+| 其他协议 | `extra_catalog.go` 选择 USB 协议，`extra_windows.go` 检查集合与报告，`extra_mouse.go` 返回本次扫描的只读快照。见[蜻蜓协议](VGN_PROTOCOL.md)。赛睿使用独立的 `steelseries.go`。 |
+| 桌面服务 | `gui_service.go` 串行处理请求，重新校验身份、范围与读写能力。`profiles.go` 管理设备历史，`shell_windows.go` 管理托盘、启动和设置。 |
+
+前端入口是 `window.mouseNativeSubmit(request)`，最终结果通过 `mouse:response` 按请求 ID 关联。设备操作、历史记录和窗口命令分别按白名单处理。输入框修改不会立即写设备。用户点击应用后，后端重新验证能力并读回。设备断开、响应身份不一致或设置超时时保留错误，不将指令改发其他鼠标。
+
+`HKCU\Software\MouseControl` 保存用户设置。`%LOCALAPPDATA%\MouseControl\profiles` 使用设备身份的 SHA-256 作为文件名，WebView2 缓存单独保存。公开反馈只需要型号、VID/PID、连接方式、版本和错误提示。请勿提交序列号、完整设备 ID、私有路径、凭据或原始用户数据。
+
+## 新增型号
+
+1. 核对每种连接的 USB 标识、用途页、报告 ID、长度和校验方式。共享标识需增加产品名或协议身份验证。
+2. 优先实现只读查询。错误、超时、休眠、回显和身份变化都要有测试。未知百分比不填零。
+3. 写入必须另行核对命令语义、持久化和读回可靠性。只读限制同时在后端、历史恢复和同步中生效。
+4. 同步更新 CLI 目录、前端品牌验证、设置页、兼容性表及[参考来源](THIRD_PARTY_NOTICES.txt)。界面新增汉字后根据[字体资源说明](../frontend/README.md#字体资源)更新子集。
+
+## 持续集成与发布
+
+[Windows 工作流](../.github/workflows/windows.yml)在 main 提交、PR、手动触发及 v 开头的标签上构建。普通构建只生成附件，保留 7 天。版本标签与源码一致时，发布任务核对资产 SHA-256 并拒绝覆盖已有 Release。本地打包不会推送标签或发布文件。
+
+`scripts/prune-builds.ps1` 是独立的构建清理工具，默认只预演。保留批次和归档清单示例见 `scripts/test-prune-builds.ps1`。本地构建不需要运行清理。
 
 ## 代码来源与参考仓库
 
-本桌面版由文可颂在 [Vex9th/mouse-control](https://github.com/Vex9th/mouse-control/tree/f59925ac5c5e2eec40304a40e209fb93dea17c46) 的基础上开发。上游提供了 Windows HID 通信、设备支持、CLI 和 Vue 桌面界面的基础实现。本分支增加了托盘与任务栏电量、配置历史、多设备 DPI 同步、外观设置和 MSI 安装。
+本桌面版由文可颂在 [Vex9th/mouse-control](https://github.com/Vex9th/mouse-control/tree/f59925ac5c5e2eec40304a40e209fb93dea17c46) 的基础上开发。上游提供了 Windows HID 通信、设备支持、CLI 和 Vue 桌面界面的基础实现。桌面版增加了托盘与任务栏电量、配置历史、多设备 DPI 同步、外观设置和 MSI 安装。
 
 | 项目 | 在本项目中的用途 |
 | --- | --- |
@@ -10,149 +79,14 @@
 | [Logitech HID++ 文档](https://github.com/Logitech/cpg-docs)、[Solaar](https://github.com/pwr-Solaar/Solaar)、[Linux HID 驱动](https://github.com/torvalds/linux/tree/master/drivers/hid) | 核对罗技 HID++ 功能、接收器、电量和配对信息。 |
 | [libratbag](https://github.com/libratbag/libratbag)、[Rivalcfg](https://github.com/flozz/rivalcfg) | 核对罗技设置接口，以及赛睿型号、接口号和电量报文。 |
 | [迈从 M HUB](https://www.mchose.com.cn/#/connectDevice) | 参考官方网页驱动公开的设备识别和状态查询协议。 |
+| [OpenSnek](https://github.com/gh123man/OpenSnek/tree/ab9fbc2/OpenSnek/Sources) 与 [MyFinder](https://github.com/wushuai0802/myfinder-device-battery/tree/main/engine/providers) | 雷蛇 USB 事务 ID，迈从和蜻蜓接收器与电量协议。 |
+| [OpenMouse](https://github.com/OpenMouse-Project/mouse-protocol)、[linux-superstrike](https://github.com/mclol0/linux-superstrike)、[logi-dpi](https://github.com/zzj3720/logi-dpi) | G 系列 USB 标识、无线档位查询、GPW5 板载配置和实时读数限制。 |
+| [mchose-tray](https://github.com/LORQAQ/mchose-tray)、[mchose-linux](https://github.com/alexfrih/mchose-linux)、[HaloBattery](https://github.com/HeyOkay/HaloBattery) | 早期迈从 Feature Report、型号和 A7 Pro 实测数据。 |
+| [vgn-battery](https://github.com/zerobeyondlogic/vgn-battery)、[Wireless Device Battery Monitor](https://github.com/ferloom/Wireless-Device-Battery-Monitor)、[Battery Hub](https://github.com/battery-hub/battery-hub) | VGN、VXE、ATK 和早期迈从的电量查询、集合与校验。 |
 | [T3 Code](https://github.com/pingdotgg/t3code) | 桌面界面布局和视觉风格参考。 |
 
 各协议对应的版本、文件和字段记录在同目录的协议说明及[第三方声明](THIRD_PARTY_NOTICES.txt)中。发行包随附依赖与字体的许可文本及品牌标识来源。上述上游版本未提供明确的项目级许可证，公开分发衍生版本前，应向上游确认授权范围。[GitHub 仓库许可说明](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
 
-## 环境
-
-- Go 1.23 或更新版本。
-- Node.js 22.12+：运行 TypeScript 检查和 Vite。
-- Bun：安装前端依赖、运行测试和构建。
-- Python 3：执行构建、字体检查与打包脚本；不进入最终程序。
-- Windows 10 / 11 x64 与 WebView2 Runtime：原生 GUI 和硬件验证。
-
-源码分为 `go/`（HID 协议、设备身份、CLI 与桌面宿主）和 `frontend/`（Vue 3、TypeScript、Naive UI）。GUI 静态资源内嵌在 `go/gui_assets/index.html`，通过 WebView2 加载，不运行本地 HTTP 服务。
-
-## GUI 构建
-
-在仓库根目录执行：
-
-```powershell
-python scripts/build-gui.py
-```
-
-脚本检查已保存的字体资源，执行 `bun install --frozen-lockfile`、前端测试、TypeScript 检查与 Vite 构建，再编译 Windows x64 程序到 `dist/MouseControl.exe`。依赖使用 `frontend/bun.lock` 和 `go/go.sum` 锁定；首次构建需要联网。也可以指定输出位置：
-
-```powershell
-python scripts/build-gui.py --output dist/MouseControl.exe
-```
-
-Windows 上构建 CLI：
-
-```powershell
-cd go
-go test ./...
-go vet ./...
-go build -trimpath '-ldflags=-s -w' -o ../dist/RazerBattery.exe .
-```
-
-macOS / Linux 可以交叉编译 Windows CLI：
-
-```sh
-cd go
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath '-ldflags=-s -w' -o ../dist/RazerBattery.exe .
-```
-
-## 前端预览
-
-```sh
-cd frontend
-bun install --frozen-lockfile
-bun test
-bun run build
-bun run dev
-```
-
-访问 `http://127.0.0.1:5173/?demo=1` 使用明确标注的演示数据。添加 `&stress=1` 可检查多设备分页、长消息与不可用设备。演示仅存在于开发模式；普通网页没有原生桥接时显示不可用，不连接真实鼠标。
-
-## 原生测试
-
-Windows 上执行：
-
-```powershell
-cd go
-go test -tags gui ./...
-go vet -tags gui ./...
-```
-
-普通测试不访问鼠标。以下环境变量单独启用对应验证：
-
-| 变量 | 验证内容 |
-| --- | --- |
-| `RAZER_HARDWARE_TEST=1` | 真实设备电量、DPI、回报率只读查询 |
-| `RAZER_GUI_TEST=1` | 真实 WebView2、Vue 页面、原生桥接、设备读取、字体与布局 |
-| `RAZER_SETTINGS_TEST=1` | 限定单只 DeathAdder V4 Pro 无线鼠标；短暂更改参数，结束时恢复并读回 |
-
-设置测试确实会改变设备参数，仅在专门的硬件验证中开启。Go 模拟协议测试、Windows 命名管道测试和真实硬件测试的证明范围不同，见 [兼容性说明](COMPATIBILITY.md)。
-
-## 前后端契约
-
-前端唯一原生入口是 `window.mouseNativeSubmit(request)`，请求定义在 `frontend/src/types.ts`，返回事件为 `mouse:response`。提交被接受不等于操作成功，前端按请求 ID 等待最终结果。设备接口为 `scan`、`setDPI` 和 `setRate`；诊断接口为 `diagnostics`（读取报告）、`copyDiagnostics`（复制报告）和 `openIssue`（打开固定问题模板）。接口不接受任意命令、文件路径、外部 URL 或原始 HID 报文。
-
-Go 串行执行设备操作，独立校验身份、能力、范围和设置读回。前端状态与未提交输入分别由 `workspace.ts`、`drafts.ts` 管理。原生宿主限制导航、弹窗、外部资源和网页设备权限，关闭时等待已经开始的操作结束。
-
-## 错误日志与问题反馈
-
-用户可从错误弹窗或底部“诊断日志”进入报告，点击“复制诊断日志”，再粘贴到 GitHub Issues。中文优先的问题模板位于 `.github/ISSUE_TEMPLATE/bug_report.yml`，包含型号、连接方式、版本、复现步骤、实际结果和多行诊断日志；日志字段使用 `render: text`，保留报告排版。
-
-“提交 Issue”只打开固定地址 `https://github.com/Vex9th/mouse-control/issues/new?template=bug_report.yml`，由用户自行填写并提交。不得将日志、设备身份或其他动态数据拼入 URL，不自动上传日志或调用 GitHub 创建 Issue。
-
-本地日志使用单个 `%LOCALAPPDATA%\MouseControl\logs\error.log`，同时限制为最多 20 条记录、最多 128 KiB；连续重复错误合并并累计次数。保存失败必须在界面提示，不能伪装成保存成功；当前内存报告仍可复制。报告自动脱敏，但用户发布前仍应检查内容；问题模板不索取账号、序列号或完整设备路径。
-
-变更诊断功能时，应验证错误记录与重复合并、记录数及字节上限、脱敏、保存失败后的内存复制，以及“提交 Issue”只打开固定模板。诊断功能用于收集排查信息，不能把日志功能的测试通过当成迈从或其他设备读取问题已经修复。
-
-## 字体与打包
-
-字体资源已提交，普通构建不需要字体裁剪工具。新增界面文字时，按 [前端字体说明](../frontend/README.md#字体资源) 更新子集；许可证必须同时保留。
-
-验证 GUI 后可生成便携包：
-
-```powershell
-python scripts/package-gui.py
-```
-
-打包脚本包含中文使用说明和第三方许可证，并检查 ZIP CRC 与包内文件内容。发布源码与二进制应使用同一版本，上传后再核对下载文件的 SHA256。
-
-## 自动构建与版本发布
-
-`.github/workflows/windows.yml` 在 main 提交、PR 和手动触发时运行 Windows x64 构建。它检查 Go 与 `frontend/package.json` 的版本一致性，执行 Python 打包回归、PowerShell 清理保护、前端测试 / 类型检查 / 字体检查、Windows Go 测试与 vet，并生成两个便携 ZIP。普通构建只有读取仓库权限，附件保留 7 天。
-
-发布新版本时，先让 main 构建通过，再推送与源码版本一致的标签，例如 `v1.5.0`。只有标签发布任务拥有 `contents: write` 权限，发布前重新检查下载附件的 SHA256；已存在的 Release 会被拒绝，不能用重跑覆盖资产。
-
-本地完整打包需先生成 `dist/MouseControl.exe`、`dist/RazerBattery.exe` 和 `dist/CLI_HELP.txt`，再执行：
-
-```powershell
-python scripts/release-package.py package
-```
-
-输出位于 `dist/release/`。`scripts/package-gui.py` 仍可单独打包 GUI，文件名从源码版本读取。
-
-## 编译机只保留最新成功构建
-
-远程源码、临时脚本、日志、缓存和产物统一放入项目固定根目录下 `builds/<任务类型>/<批次>/`，依赖放在 `dependencies/`。新构建成功且产物回传校验完成后，再清理旧批次；失败不能删除最后成功版本。
-
-`scripts/prune-builds.ps1` 默认只预演，使用明确的保留批次和已回传归档清单，不根据目录名猜测所有权。清单格式见脚本顶部说明与 `test-prune-builds.ps1` 中的完整用例。
-
-```powershell
-powershell -NoProfile -File scripts/prune-builds.ps1 `
-  -ProjectRoot D:\Developer\MouseControl -KeepBatch gui/release-01 `
-  -ManifestPath D:\Developer\MouseControl\builds\gui\release-01\receipt.json
-# 检查预演输出后，以相同参数添加 -Execute 执行
-```
-
-脚本校验项目边界、成功产物哈希、旧批次的完整文件清单与归档回传哈希，拒绝链接、活动进程及源文件变化。清理时不要并行启动构建。个人测试电脑只使用一个固定应用目录，临时验证结果回传后清理。
-
 ## English quick reference
 
-With Go 1.23+, Node.js 22.12+, Bun and Python 3 installed, run `python scripts/build-gui.py` from the repository root to install locked frontend dependencies, run frontend tests and type checks, bundle the UI, and cross-compile the Windows x64 GUI. The output is `dist/MouseControl.exe`.
-
-For the CLI, run `go test ./...` and `go build` inside `go/` on Windows. On macOS or Linux, set `GOOS=windows GOARCH=amd64 CGO_ENABLED=0` when building the executable.
-
-The frontend preview is development-only and uses explicit demo data. Native Windows tests require WebView2. Hardware reads and settings tests are opt-in; `RAZER_SETTINGS_TEST=1` performs real, temporary changes and attempts to restore the original values.
-
-Diagnostics are available from an error dialog or “诊断日志” at the bottom. “复制诊断日志” copies the report; “提交 Issue” only opens `https://github.com/Vex9th/mouse-control/issues/new?template=bug_report.yml`, without logs or device data in the URL. Users review, paste and submit reports themselves. Reports are automatically redacted, but should still be checked before posting; account details and serial numbers are not required.
-
-Use one `%LOCALAPPDATA%\MouseControl\logs\error.log` file, capped at 20 records and 128 KiB, merging consecutive duplicate errors with a count. A save failure must remain visible while the current in-memory report is still available to copy. Diagnostic tests do not establish that a device communication failure has been fixed.
-
-GitHub Actions builds Windows x64 GUI/CLI on main pushes, PRs and manual dispatch, retaining artifacts for 7 days. Matching version tags publish new Releases without replacing existing assets. Remote build cleanup requires an explicit verified archive manifest; it defaults to dry-run and preserves the named successful build and shared dependencies.
+Run the build and test commands above from the repository root on Windows x64. The release version is checked against both Go and the frontend package. The GUI embeds the production HTML and uses WebView2. The MSI is per-user. The release script creates two ZIP archives, an MSI copy, notices and checksums in an empty directory. Publishing is a separate tag-triggered workflow. Hardware tests are opt-in.

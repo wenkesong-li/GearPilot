@@ -1,25 +1,23 @@
-# 网页版说明 / Browser version
+# 桌面版与浏览器预览 · 5.0.0
 
-当前发布的是 **Windows 桌面程序**：Vue 界面内嵌在 Go 程序中，通过系统 WebView2 显示；Go 负责 Windows HID 通信。它没有部署网页，也没有在浏览器中验证真实鼠标。
+5.0.0 提供 Windows 桌面版与命令行工具。桌面版把 Vue 单页内嵌到 Go 可执行文件中，通过 WebView2 显示。设备通信由 Windows HID 接口完成。
 
-## 可复用的部分
+## 如何查看界面
 
-Vue 页面、设备展示、输入校验和前端状态管理可以复用。浏览器版需要实现另一个 `MouseAPI`，通过 WebHID 连接用户电脑上的设备；Go 的 Windows HID 后端不能直接放入网页运行。
+在 [frontend](../frontend/README.md) 中启动开发服务后，访问[演示模式](http://127.0.0.1:5173/?demo=1)。该页面只使用内存中的样本，能预览多设备、配置历史、只读状态、主题与样式。程序安装、托盘、任务栏、登录启动和真实读写需要 Windows 宿主。
 
-## 浏览器要求与设备限制
+![主题和样式预览](images/appearance.png)
 
-- WebHID 需要安全上下文；正式网站使用 HTTPS。
-- 首次连接需要用户操作触发设备选择与授权，网页不能静默扫描所有鼠标。
-- 浏览器是否提供 `navigator.hid`、是否暴露所需集合与报告，需要在实际浏览器和设备上检查。
-- 桌面版支持某个型号，不代表浏览器能访问其所需 HID 接口。普通鼠标输入集合与厂商控制报告也不能混为一谈。
-- 型号、连接方式、固件、浏览器版本和授权状态均需要单独验证。
+## 浏览器适配需要解决的问题
 
-依据：[WebHID 规范](https://wicg.github.io/webhid/)、[Chromium WebHID 说明](https://developer.chrome.com/docs/capabilities/hid)。
+| 可复用内容 | 仍需重新实现或验证的内容 |
+| --- | --- |
+| Vue 组件、主题、设备能力模型、参数校验、只读状态 | 浏览器设备授权、连接和断开事件、每种协议的报告传输与匹配。 |
+| 设备选择、预设、历史组合和备注界面 | 站点存储、设备身份稳定性以及重新配对后的隔离。 |
+| 兼容性表和模拟协议用例 | 共享接收器、不同 HID 集合、Feature Report 与无线响应的实物测试。 |
 
-合理的实现顺序是：用户授权 → 获取描述符与报告能力 → 只读查询 → 逐型号验证 → 受控设置及独立读回。无法访问所需报告时，继续使用桌面版，不要求用户关闭浏览器的设备保护。
+网页预览不申请设备权限。迈从的[可选采集辅助工具](MCHOSE_CAPTURE.md)仅适用于指定的官方页面，不会让本项目预览页获得设备控制权限。
 
 ## English
 
-The current release is a Windows desktop application. The Vue UI can be reused, but a browser version needs a separate WebHID transport, explicit user permission and model-by-model testing. The Go Windows HID backend cannot execute directly in a web page.
-
-WebHID requires a secure context and a user-triggered permission flow. Browser support and access to the required HID collections/reports must be checked on the actual device. Desktop compatibility does not imply browser compatibility. No browser-to-mouse hardware path has been verified by this project yet.
+The Windows desktop application embeds a Vue page in WebView2. The local development preview uses sample data only. Browser device permissions, transport, device identity and persistent storage would need separate implementation and hardware validation.

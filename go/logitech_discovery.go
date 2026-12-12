@@ -31,6 +31,8 @@ func probeLogitechGroup(g *logitechHIDGroup, receiver receiverInfo, isReceiver b
 	addresses := []byte{0xff}
 	if g.pid == 0xc088 && !isReceiver {
 		addresses = []byte{1}
+	} else if !isReceiver && logitechWiredNames[g.pid] != "" {
+		addresses = []byte{0xff, 1}
 	}
 	if isReceiver {
 		addresses = nil
@@ -42,7 +44,8 @@ func probeLogitechGroup(g *logitechHIDGroup, receiver receiverInfo, isReceiver b
 	var lastErr error
 	for _, address := range addresses {
 		var pairing logitechPairing
-		if isReceiver {
+		fastSlot := address == 1 && (g.pid == 0xc54d || g.pid == 0xc54f)
+		if isReceiver && !fastSlot {
 			var pairErr error
 			pairing, pairErr = readLogitechPairing(t, address, receiver.Family)
 			if pairErr == nil && !pairing.Paired {
@@ -52,13 +55,16 @@ func probeLogitechGroup(g *logitechHIDGroup, receiver receiverInfo, isReceiver b
 				lastErr = pairErr
 			}
 		}
-		m, probeErr := probeLogitech(t, address)
+		m, probeErr := probeLogitechEndpoint(t, g.pid, address)
 		id := g.id
 		if isReceiver {
 			id += fmt.Sprintf("#slot=%d", address)
 		}
 		if probeErr != nil {
 			lastErr = probeErr
+			if fastSlot && g.pid == 0xc54d {
+				pairing, _ = readLogitechPairing(t, address, receiver.Family)
+			}
 			if pairing.Paired && (pairing.Kind == "鼠标" || pairing.Kind == "轨迹球") {
 				if pairing.Identity != "" {
 					id += "#id=" + pairing.Identity
@@ -68,6 +74,9 @@ func probeLogitechGroup(g *logitechHIDGroup, receiver receiverInfo, isReceiver b
 			continue
 		}
 		if isReceiver {
+			if !m.kindKnown && len(m.xRanges) > 0 {
+				m.SetReceiverIdentity("", "鼠标", "")
+			}
 			m.SetReceiverIdentity(pairing.Name, pairing.Kind, pairing.Identity)
 		} else {
 			m.SetDirectConnection()
@@ -75,17 +84,23 @@ func probeLogitechGroup(g *logitechHIDGroup, receiver receiverInfo, isReceiver b
 		if !m.IsMouse && !isReceiver {
 			m.SetReceiverIdentity(g.name, "鼠标", "")
 		}
-		if !m.IsMouse {
+		if !m.IsMouse || (!isReceiver && address == 0xff && len(addresses) > 1 && m.dpiIndex == 0 && !m.features.Battery) {
 			continue
 		}
 		if m.Identity != "" {
 			id += "#id=" + m.Identity
 		}
-		name := m.Name
+		name := m.gamingName(g.pid, pairing.WPID)
+		if name == logitechWiredNames[0xc0a8] {
+			m.prepareGPW5()
+		}
 		if name == "" {
 			name = g.name
 		}
 		devices = append(devices, device{ID: id, VID: 0x046d, PID: g.pid, Info: modelInfo{Name: name, Kind: m.Kind, Connection: g.connection}, Backend: m})
+		if !isReceiver || (fastSlot && receiver.MaxDevices == 1) {
+			break
+		}
 	}
 	// 后端共享同一物理HID连接，所有读数完成后由幂等Close统一回收。
 	retained := false

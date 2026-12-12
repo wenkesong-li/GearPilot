@@ -11,6 +11,7 @@ import (
 type logitechPairing struct {
 	Name, Kind, Identity string
 	Paired               bool
+	WPID                 uint16
 }
 
 func readLogitechPairingRegister(t hidppTransport, selector, part byte) ([]byte, error) {
@@ -77,6 +78,10 @@ func readLogitechPairing(t hidppTransport, slot byte, family string) (logitechPa
 		return result, errors.New("配对表未返回有效 WPID，槽位状态未知")
 	}
 	result.Paired = true
+	result.WPID = wpid
+	if name := logitechWirelessNames[wpid]; name != "" && result.Kind == "未知" {
+		result.Kind = "鼠标"
+	}
 	result.Identity = fmt.Sprintf("wpid:%04X", wpid)
 	var detailErrors []error
 	if family != "bolt" {
@@ -122,6 +127,9 @@ func readLogitechPairing(t hidppTransport, slot byte, family string) (logitechPa
 			}
 			result.Name = cleanLogitechText(string(name[start : start+n]))
 		}
+	}
+	if model := logitechWirelessNames[wpid]; model != "" {
+		result.Name = model
 	}
 	return result, errors.Join(detailErrors...)
 }

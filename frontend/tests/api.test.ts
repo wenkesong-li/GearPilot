@@ -48,17 +48,17 @@ test('匹配请求的错误事件保留服务原始原因', async () => {
   api.dispose()
 })
 
-test('迈从只读结果通过桥接校验，未支持品牌仍被拒绝', async () => {
+test('迈从、VGN、VXE 与 ATK 通过桥接校验，未支持品牌仍被拒绝', async () => {
   const target = new EventTarget(); let request!: MouseRequest
   const api = new NativeMouseAPI({ events: target, submit: async q => { request = q; return true } }, 100)
-  for (const vendor of ['mchose', 'unknown']) {
+  for (const vendor of ['mchose', 'vgn', 'vxe', 'atk', 'unknown', 'constructor']) {
     const result = api.scan()
     const value = snapshot()
     Object.assign(value.devices[0]!, { vendor, id: 'mchose:3837:4026', name: '迈从 A7' })
     value.devices[0]!.capabilities.dpiReadOnly = true
     value.devices[0]!.capabilities.rateReadOnly = true
     target.dispatchEvent(new CustomEvent('mouse:response', { detail: { id: request.id, result: value } }))
-    if (vendor === 'mchose') expect((await result).devices[0]!.vendor).toBe('mchose')
+    if (['mchose', 'vgn', 'vxe', 'atk'].includes(vendor)) expect((await result).devices[0]!.vendor).toBe(vendor)
     else await expect(result).rejects.toThrow('格式无效')
   }
   api.dispose()

@@ -37,6 +37,7 @@ type mchoseHIDCandidate struct {
 	page uint16
 }
 type mchoseHIDGroup struct {
+	a7UltraPlus   bool
 	id            string
 	pid           uint16
 	candidates    []mchoseHIDCandidate

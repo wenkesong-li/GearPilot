@@ -1319,6 +1319,38 @@ https://github.com/openrazer/openrazer/tree/d2ef6275b0a4b8accc30df10993dd0c2ed7f
 Logitech receiver list
 https://github.com/pwr-Solaar/Solaar/blob/e7304c4c451cc9bb4f206a914844525e67856a28/lib/logitech_receiver/base_usb.py
 
+Mouse Control 5.0.0 protocol references
+The following projects provided public device IDs, report descriptions and
+hardware observations. These references do not grant a license to their code.
+
+Razer USB profiles and additional mouse IDs
+https://github.com/gh123man/OpenSnek/tree/ab9fbc2/OpenSnek/Sources
+https://github.com/openrazer/openrazer/issues/2885
+https://github.com/wushuai0802/myfinder-device-battery/blob/main/engine/providers/razer_profiles.py
+https://manuals.plus/devices/usb/1532/device/00ef
+https://manuals.plus/devices/usb/1532/device/00f0
+
+Logitech G series identifiers, LIGHTSPEED and onboard profile observations
+https://github.com/OpenMouse-Project/mouse-protocol/tree/main/src/logitech
+https://github.com/pwr-Solaar/Solaar/pull/3352
+https://github.com/libratbag/libratbag/issues/1813
+https://github.com/zzj3720/logi-dpi
+https://github.com/mclol0/linux-superstrike/blob/main/REVERSE_ENGINEERING.md
+
+MCHOSE Feature and Input reports, model and receiver IDs
+https://github.com/LORQAQ/mchose-tray/blob/main/docs/PROTOCOL.md
+https://github.com/OpenMouse-Project/mouse-protocol/blob/main/docs/mchose-protocol.md
+https://github.com/alexfrih/mchose-linux/blob/main/PROTOCOL.md
+https://github.com/HeyOkay/HaloBattery/blob/main/docs/protocols.md
+
+VGN, ATK, VXE and MCHOSE USB battery protocols
+https://github.com/zerobeyondlogic/vgn-battery
+https://github.com/ferloom/Wireless-Device-Battery-Monitor/tree/main/src/drivers
+https://github.com/battery-hub/battery-hub/tree/main/src/main/hid/drivers
+https://github.com/wushuai0802/myfinder-device-battery/tree/main/engine/providers
+https://github.com/OpenMouse-Project/mouse-protocol
+The ATK, VGN and VXE labels in the application are typeset text.
+
 上游项目与界面参考
 本桌面版基于 Vex9th/mouse-control，沿用了其 Windows HID 通信、设备支持、CLI 和桌面界面的基础实现。
 https://github.com/Vex9th/mouse-control/tree/f59925ac5c5e2eec40304a40e209fb93dea17c46

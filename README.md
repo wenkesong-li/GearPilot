@@ -1,140 +1,89 @@
-# MouseControl · 雷蛇 / 罗技 / 迈从鼠标工具
+# Mouse Control 5.0.0
 
-**中文** · [English](README_EN.md) · [下载](https://github.com/Vex9th/mouse-control/releases/latest) · [反馈问题](https://github.com/Vex9th/mouse-control/issues/new?template=bug_report.yml)
+**简体中文** · [English](README_EN.md) · [下载已发布版本](https://github.com/wenkesong-li/mouse-control/releases) · [查型号](docs/COMPATIBILITY.md) · [反馈问题](https://github.com/wenkesong-li/mouse-control/issues/new?template=bug_report.yml)
 
-轻量的 Windows 鼠标电量查询与设置工具，提供中文 GUI 和 CLI。查看 **Razer 雷蛇 / Logitech 罗技鼠标电量、充电状态、当前 DPI 和回报率**，并根据设备能力调整 DPI 与 polling rate。新增 **MCHOSE 迈从新协议鼠标的实验性只读支持**。支持多设备识别，连接和功能范围见下表。
+在 Windows 上查看鼠标电量、DPI 和回报率。选中一只鼠标，托盘和任务栏就跟着显示它的电量。支持写入的设备还可以保存带备注的配置、恢复历史设置，或把相同的 DPI 应用到多只鼠标。
 
-**Razer & Logitech mouse battery monitor and settings utility, with experimental read-only MCHOSE support.**
+![浅色简洁分栏下的设备列表、电量和鼠标参数](docs/images/overview.png)
 
-![MouseControl 中文桌面界面：鼠标电量、DPI 与回报率设置](docs/images/overview.png)
+本页截图来自 5.0.0 的界面预览，使用演示数据。设备能读什么、能改什么，以连接后的「设备详情」为准。
 
-*截图使用演示数据；实际读数和可用设置由连接的鼠标提供。*
+## 安装与升级
 
-## 下载与使用
+适用于 **Windows 10 / 11 x64**。先从托盘退出旧版，再选择一种安装方式。发布页以实际标签为准，以下是 5.0.0 的构建文件名。
 
-面向 **Windows 10 / 11 x64**。在 [Releases](https://github.com/Vex9th/mouse-control/releases/latest) 下载：
-
-| 文件 | 用途 |
+| 文件 | 使用方式 |
 | --- | --- |
-| `MouseControl-1.5.2-windows-x64.zip` | 桌面版；解压后打开 `MouseControl.exe` |
-| `RazerBattery-1.5.2-windows-x64.zip` | 命令行版，包含使用帮助和第三方许可；解压后运行 `RazerBattery.exe` |
-| `SHA256SUMS.txt` | 下载文件的 SHA256 校验值 |
+| `MouseControl-5.0.0-windows-x64.msi` | 安装到当前用户，从开始菜单打开。适合长期使用和升级。 |
+| `MouseControl-5.0.0-windows-x64.zip` | 解压到固定目录，运行 `MouseControl.exe`。适合先试用。 |
+| `RazerBattery-5.0.0-windows-x64.zip` | 命令行工具，历史文件名保留，支持多品牌。 |
+| `SHA256SUMS.txt` | 用 `Get-FileHash` 核对下载文件。 |
 
-桌面版使用系统 **Microsoft Edge WebView2 Runtime**。Windows 11 包含该运行时；缺少时可从 [Microsoft 官方页面](https://developer.microsoft.com/microsoft-edge/webview2/) 安装 Evergreen Runtime。使用程序无需 Node.js、Python 或 Go。
+桌面程序使用 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。界面与字体已内嵌，无需安装 Go、Node.js 或 Python。登录启动默认关闭。
 
-1. 连接鼠标或无线接收器，打开程序。
-2. 从顶部选择设备，查看电量、DPI 与回报率。
-3. 输入目标 DPI 或选择回报率，再点击对应的“应用”。程序会重新读取数值进行确认。
-4. 点“设备详情”查看完整设备身份和能力；多设备与长消息按页显示。
+## 5.0 的设备变化
 
-无需安装服务、注册账号或设置自启动。桌面界面和中文字体内嵌在程序中，不启动本地 HTTP 服务，也不依赖在线字体。可手动刷新，或开启每 30 秒刷新；编辑未提交的设置时会暂停自动刷新。
-
-## 功能
-
-- **鼠标电量**：显示百分比、充电状态，或设备实际提供的电量等级与电压。未读到电量不会显示为 0%。
-- **DPI 读取与设置**：支持独立 X / Y 轴的设备可分别设置；按鼠标报告的范围、步长和能力校验。
-- **回报率设置**：显示设备支持的档位；部分设备可提供 125–8000 Hz，具体以上报能力为准。
-- **多设备识别**：按完整设备身份区分同型号鼠标；罗技共享接收器按槽位识别设备。
-- **GUI + CLI**：中文桌面界面和命令行查询、交互菜单、定时查看。
-- **紧凑界面**：Vue 3 + Naive UI，默认 900×480、最小 760×440 逻辑像素；设备列表、详情和长消息使用分页。
-- **设置读回**：当前值相同则跳过写入；修改后再次读取。超时或结果不一致会明确报告，不自动重发设置。
-- **诊断反馈**：错误弹窗和底部“诊断日志”提供报告查看与复制；可打开 GitHub 问题模板，由你自行提交。
-
-## 支持范围
-
-| 品牌 / 连接 | 当前实现 | 验证范围 |
+| 品牌 | 代表系列 | 功能与限制 |
 | --- | --- | --- |
-| 雷蛇 Razer USB / 无线接收器 | 113 个鼠标相关 PID；其中 101 个适配 XY DPI、104 个适配回报率 | DeathAdder V4 Pro 无线连接已有真实读取及设置恢复测试；其余条目主要依据协议资料 |
-| 罗技 Logitech HID++ 2.x 鼠标与轨迹球 | 动态发现电量、DPI、回报率能力 | 已有协议模拟测试；尚无本项目罗技真机验证 |
-| LIGHTSPEED / POWERPLAY / Unifying / Bolt / Nano 接收器 | 已知接收器识别、槽位查询、鼠标身份区分 | 34 个接收器相关 PID；部分旧协议仅识别 |
-| 罗技 USB 直连 / 蓝牙 | Windows 提供可访问的 HID++ 通道时查询 | 蓝牙与具体型号仍需实测 |
-| 迈从 MCHOSE 新协议 USB / 2.4 GHz | 14 个鼠标型号 PID、3 个接收器 PID；电量、当前 DPI、回报率只读 | 依据官方网页驱动适配；已测模拟协议，尚无真机验证；不开放设置 |
-| HID++ 1.x / 普通 HID / 旧式私有协议 | 按能力识别或读取旧版电量 | 不支持的设置保持不可用 |
+| 雷蛇 Razer | 毒蝰、炼狱蝰蛇、巴塞利斯蛇、那伽梵蛇 | 127 个鼠标或接收器 USB 标识。按型号开放电量、DPI 和回报率。新增 Naga V3 Pro 与 Basilisk V4 HyperSpeed 的 USB 查询。 |
+| 罗技 Logitech | GPW1–5、G102、G304 X、G502、G703、G903、MX | 按 HID++ 能力发现。GPW5 增加有线、LIGHTSPEED 和板载配置读取，暂不写入。 |
+| 迈从 MCHOSE | A7 Pro、A7 V2 / V3、A5、K7、L7、M7、G3、G7、V7 | 按协议分别读取。初代 A7 Pro 适配有线和接收器，可读电量、DPI、回报率。部分型号只读电量。 |
+| VGN 蜻蜓 | F1、F2、3、King | 部分型号可读电量。F2 Master+ 还可读 DPI 和回报率。 |
+| VXE / ATK | R1、MAD R、X1、F1、A9、NANO 接收器 | 已列出的 USB 或接收器接口只读电量。 |
+| 赛睿 SteelSeries | Aerox、Prime、Rival | 部分型号可读电量与充电状态。 |
 
-**目录条目和协议支持不等于每个型号、连接方式或功能都已通过真机验证。** 雷蛇与罗技的设置接口存在型号差异；键盘、耳机、按键映射、宏、灯光、固件更新和完整板载配置不在本项目范围内。它不是 Razer Synapse、Logitech G HUB、Options+ 或迈从官方驱动的完整替代品。迈从仅适配文档列出的新协议型号，G3 / G7 的其他旧协议家族、固件变体和蓝牙未覆盖。
+同一款鼠标的有线、接收器和蓝牙连接可能使用不同协议。目录中的标识包含多种连接方式，不能按标识数量推算鼠标数量。**本轮实机验证使用雷蛇 Viper V3 Pro 无线版。GPW5、A7 Pro 和蜻蜓主要通过公开报文与模拟设备验证。** [按 USB 标识查看兼容范围](docs/COMPATIBILITY.md)
 
-- [雷蛇鼠标型号与 DPI / 回报率协议](docs/MOUSE_PROTOCOL.md)
-- [罗技 HID++ 功能与限制](docs/LOGITECH_PROTOCOL.md)
-- [罗技接收器、槽位与蓝牙通道](docs/LOGITECH_RECEIVERS.md)
-- [迈从型号、协议与实验性限制](docs/MCHOSE_PROTOCOL.md)
-- [用迈从官网导出只读诊断数据](docs/MCHOSE_CAPTURE.md)
-- [兼容性与验证说明](docs/COMPATIBILITY.md)
+![深色圆角面板显示 GPW5 的只读参数](docs/images/gpw5.png)
+
+## 日常使用
+
+1. **选择设备**　连接鼠标，移动一下唤醒后点击「刷新」。点左侧「我的设备」可以折叠或展开列表。设备详情集中在一个弹窗内，能查看连接方式、只读原因和 USB 标识。
+2. **设置参数**　对可写设备，输入 DPI 或选择回报率，点对应的「应用」。程序先核对设备，再写入和读回。相同数值会跳过。若提示结果不确定，先刷新核对。
+3. **保存与恢复**　在「配置历史」给当前参数添加备注，例如「精细绘图」。同一设备的相同组合会合并。保留全部带备注的组合和最近 30 条无备注记录。恢复只作用于当前鼠标，且需要对应参数可写。
+4. **多设备同步**　在左下角选择同步目标。应用 DPI 时依次检查设备范围、步长、双轴能力与只读状态。关闭同步或切换主设备后只操作当前鼠标。回报率和历史恢复不参与同步。
+5. **查看电量**　在「应用设置 → 电量显示」分别选择托盘数字、任务栏角标、底部电量条和提醒阈值。最小化到托盘会隐藏任务栏按钮。需要底部电量条时请选择「最小化到任务栏」。
+
+| 配置历史 | 托盘与任务栏 |
+| --- | --- |
+| ![配置备注与恢复按钮](docs/images/history.png) | ![电量数字、角标、电量条和提醒阈值](docs/images/battery.png) |
+
+「主题与样式」可预览跟随系统、浅色、深色，搭配四种强调色及两种布局。关闭窗口时可选最小化到任务栏、隐藏到托盘或退出，也能记住选择。更多操作见[随包说明](docs/GUI_USAGE.txt)。
+
+## 读不到鼠标时
+
+- **只有接收器**　移动鼠标后刷新。若同时插着线和接收器，分别测试两条连接。GPW5 的接收器标识 `046D:C54D` 可能与其他鼠标共用，程序会进一步核对实际型号。
+- **有电量、没有 DPI**　查看「设备详情」。部分接口只提供电量。迈从用户可先退出 M HUB 或关闭网页驱动，再刷新。初代 A7 Pro 与 A7 V3 使用不同的控制接口。
+- **显示未知或只读**　休眠、占用、非标准报文和固件差异都可能限制读取。没有有效读数时不会补为 0%。工具不自动切换罗技板载模式。
+- **反馈问题**　提供软件版本、鼠标全名、连接方式、VID/PID 和错误文字即可。公开截图前遮住设备 ID、序列号及个人信息。
+
+![迈从 A7 Pro 的单窗口设备详情](docs/images/details.png)
 
 ## 命令行
 
+在解压后的 CLI 目录用 PowerShell 运行。无参数启动可进入交互菜单。
+
 ```powershell
-# 查询一次
 .\RazerBattery.exe -once
-
-# 显示完整设备身份、能力与错误原因
 .\RazerBattery.exe -details
-
-# 每 30 秒查看状态
 .\RazerBattery.exe -watch 30
-
-# 设置 DPI；也可分别设置 X、Y 轴
-.\RazerBattery.exe -set-dpi 1600
-.\RazerBattery.exe -set-dpi 1600,1200
-
-# 设置回报率
-.\RazerBattery.exe -set-rate 1000
-
-# 查看型号目录与帮助
 .\RazerBattery.exe -supported
 .\RazerBattery.exe -h
 ```
 
-无参数启动进入中文菜单。重定向输入或输出时，默认查询一次后退出。连接多台设备时，设置命令需要通过 `-device` 指定完整设备 ID，从 `-details` 输出中复制：
+多只鼠标连接时，修改参数需要使用 `-details` 输出的完整设备 ID。以下命令只适用于允许写入的设备。
 
 ```powershell
-.\RazerBattery.exe -set-dpi 1600 -device '从 -details 复制的完整设备 ID'
+.\RazerBattery.exe -device '完整设备 ID' -set-dpi 1600
+.\RazerBattery.exe -device '完整设备 ID' -set-dpi 1600,1200
+.\RazerBattery.exe -device '完整设备 ID' -set-rate 1000
 ```
 
-设备断开后不会把设置自动改发给另一只鼠标。部分雷蛇鼠标会保存当前 DPI；罗技设备若处于板载模式，可能拒绝设置，程序不会自动切换模式或写入板载配置闪存。
+## 开发与资料
 
-## 常见问题
+- [构建、测试、打包和参考仓库](docs/DEVELOPMENT.md) · [前端预览](frontend/README.md) · [网页端范围](docs/WEB_FEASIBILITY.md)
+- [雷蛇协议与逐型号表](docs/MOUSE_PROTOCOL.md) · [罗技 HID++](docs/LOGITECH_PROTOCOL.md) · [接收器路由](docs/LOGITECH_RECEIVERS.md)
+- [迈从协议](docs/MCHOSE_PROTOCOL.md) · [迈从 0x4D 自愿采集说明](docs/MCHOSE_CAPTURE.md) · [蜻蜓、VXE 与 ATK 协议](docs/VGN_PROTOCOL.md)
+- [第三方许可与来源](docs/THIRD_PARTY_NOTICES.txt)
 
-**需要一直运行吗？** 不需要。需要时打开查询或设置，用完可以关闭；没有常驻服务或开机自启。
-
-**为什么显示“未知”或“暂不可用”？** 鼠标可能休眠、关机、断开，或当前连接没有提供相关接口。先移动鼠标并刷新；仍有错误时，可从错误弹窗或底部“诊断日志”查看并复制报告。只有等级或电压时不会换算成虚构百分比。
-
-**和雷云、G HUB 同时运行会怎样？** 多个程序可能争用设备通道或修改同一参数。遇到通信异常时，可先关闭其他鼠标管理软件再读取；本项目没有验证所有共存组合。
-
-**能直接做成网页吗？** 当前版本是 Windows 桌面程序。Vue 界面可以复用，但网页需要单独实现 WebHID 通信、浏览器授权和逐设备验证，不能直接复用 Go 的 Windows HID 后端。见 [网页版说明](docs/WEB_FEASIBILITY.md)。
-
-## 自动编译
-
-推送到 `main`、提交 Pull Request 或在 [Actions](https://github.com/Vex9th/mouse-control/actions/workflows/windows.yml) 手动运行，都会在 GitHub Windows runner 上执行测试并生成 GUI / CLI 便携包、第三方许可和 SHA256。临时构建附件保留 7 天，同一分支的新提交会取消旧构建。
-
-推送与源码版本一致的 `v*` 标签后自动创建 Release；不会覆盖已有 Release。普通 CI 不连接真实鼠标，也不运行设置测试。GitHub 构建不向个人电脑复制文件。
-
-## 从源码构建
-
-需要 Go 1.23+、Node.js 22.12+、Bun 和 Python 3。推荐在 Windows x64 上构建并验证运行。
-
-```powershell
-git clone https://github.com/Vex9th/mouse-control.git
-cd mouse-control
-
-# 前端测试、类型检查、构建及 Windows GUI 编译
-python scripts/build-gui.py
-
-# Go 单元测试与独立 CLI
-cd go
-go test ./...
-go build -trimpath '-ldflags=-s -w' -o ../dist/RazerBattery.exe .
-```
-
-GUI 输出为 `dist/MouseControl.exe`。Go 模块和前端依赖使用项目内锁文件；首次构建需要下载依赖。macOS / Linux 可交叉编译 Windows GUI，但跨平台编译不代表通过 Windows 运行验证。开发预览、原生集成测试和打包说明见 [开发文档](docs/DEVELOPMENT.md)。
-
-## 反馈与来源
-
-遇到错误时，在程序错误弹窗或底部“诊断日志”中点击“复制诊断日志”。点击“提交 Issue”会打开固定的 [GitHub 问题模板](https://github.com/Vex9th/mouse-control/issues/new?template=bug_report.yml)；填写鼠标型号、连接方式、程序与 Windows 版本、复现步骤和实际结果，再把报告粘贴到“诊断日志”栏，由你检查后提交。程序不会自动发送日志或创建 Issue。
-
-报告会自动脱敏，发布前仍请检查内容；无需填写账号、序列号或完整设备路径。若程序无法打开或无法复制报告，可在模板中说明情况。
-
-本地错误日志保存在单个 `%LOCALAPPDATA%\MouseControl\logs\error.log` 文件中，最多保留 20 条记录且不超过 128 KiB；连续重复错误合并并累计次数。日志保存失败时会明确提示，仍可复制当前内存中的诊断报告。
-
-维护者：[Vex9th](https://github.com/Vex9th)。协议资料参考 [OpenRazer](https://github.com/openrazer/openrazer)、[Logitech HID++ 文档](https://github.com/Logitech/cpg-docs)、[Solaar](https://github.com/pwr-Solaar/Solaar)、[libratbag](https://github.com/libratbag/libratbag) 、Linux HID 驱动和 [迈从官方网页驱动](https://www.mchose.com.cn/#/connectDevice)；固定版本与具体字段来源列在协议文档中。依赖与字体许可证见 [第三方许可](docs/THIRD_PARTY_NOTICES.txt)。
-
-本项目与 Razer、Logitech、MCHOSE 无隶属关系。品牌和产品名称属于各自权利人。
+作者　文可颂 · [GitHub](https://github.com/wenkesong-li)

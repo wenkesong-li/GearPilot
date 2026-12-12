@@ -60,36 +60,49 @@ func (t *mchoseWindows) Exchange(q []byte, match func([]byte) bool, timeout time
 	if !mchoseWireRequest(q) || match == nil || timeout <= 0 || timeout > 3*time.Second {
 		return nil, errors.New("迈从传输只允许已适配的只读请求")
 	}
+	return exchangeHIDReport(t.handle, q, 64, match, timeout, t.flushInput)
+}
+
+func exchangeHIDReport(h syscall.Handle, q []byte, inputLength int, match func([]byte) bool, timeout time.Duration, flush func(syscall.Handle) error) ([]byte, error) {
+	send := func(deadline time.Time) error {
+		write, e := startHIDIO(h, append([]byte(nil), q...), true)
+		if e != nil {
+			return e
+		}
+		defer write.close()
+		if e = waitHIDTransfer(write, deadline); e != nil {
+			return e
+		}
+		if int(write.n) != len(q) {
+			return errors.New("HID 读取指令发送不完整")
+		}
+		return nil
+	}
+	return readHIDResponse(h, inputLength, match, timeout, flush, send)
+}
+
+func readHIDResponse(h syscall.Handle, inputLength int, match func([]byte) bool, timeout time.Duration, flush func(syscall.Handle) error, send func(time.Time) error) ([]byte, error) {
 	deadline := time.Now().Add(timeout)
-	flush := t.flushInput
 	if flush == nil {
 		flush = flushWindowsHIDInput
 	}
-	if e := flush(t.handle); e != nil {
+	if e := flush(h); e != nil {
 		return nil, e
 	}
-	read, e := startHIDIO(t.handle, make([]byte, 64), false)
+	read, e := startHIDIO(h, make([]byte, inputLength), false)
 	if e != nil {
 		return nil, e
 	}
 	defer func() { read.close() }()
-	write, e := startHIDIO(t.handle, append([]byte(nil), q...), true)
-	if e != nil {
+	if e = send(deadline); e != nil {
 		return nil, e
-	}
-	defer write.close()
-	if e = waitHIDTransfer(write, deadline); e != nil {
-		return nil, e
-	}
-	if write.n != 64 {
-		return nil, errors.New("迈从读取指令发送不完整")
 	}
 	for {
 		if e = waitHIDTransfer(read, deadline); e != nil {
 			return nil, e
 		}
-		if read.n > 64 {
-			return nil, fmt.Errorf("%w：迈从输入长度越界", errFrame)
+		if int(read.n) > inputLength {
+			return nil, fmt.Errorf("%w：HID 输入长度越界", errFrame)
 		}
 		b := read.buf[:read.n]
 		if match(b) {
@@ -97,9 +110,9 @@ func (t *mchoseWindows) Exchange(q []byte, match func([]byte) bool, timeout time
 		}
 		read.close()
 		if deadlineMillis(deadline) == 0 {
-			return nil, errors.New("迈从读取超时")
+			return nil, errors.New("HID 读取超时")
 		}
-		read, e = startHIDIO(t.handle, make([]byte, 64), false)
+		read, e = startHIDIO(h, make([]byte, inputLength), false)
 		if e != nil {
 			return nil, e
 		}
@@ -130,13 +143,8 @@ func usbPhysicalID(info uintptr, d *deviceInfoData, path string, vid, pid uint16
 	}
 	return strings.ToLower(path)
 }
-func mchoseHasReportID(prep uintptr, caps hidCaps, output bool) (bool, error) {
-	kind := uintptr(0)
-	values, buttons := caps.Counts[2], caps.Counts[1]
-	if output {
-		kind = 1
-		values, buttons = caps.Counts[5], caps.Counts[4]
-	}
+func hidHasReportID(prep uintptr, caps hidCaps, kind uintptr, id byte) (bool, error) {
+	values, buttons := caps.Counts[2+3*kind], caps.Counts[1+3*kind]
 	var errs []error
 	for _, item := range []struct {
 		count uint16
@@ -161,7 +169,7 @@ func mchoseHasReportID(prep uintptr, caps hidCaps, output bool) (bool, error) {
 			continue
 		}
 		for _, record := range records[:count] {
-			if record[2] == 0x4d {
+			if record[2] == id {
 				return true, nil
 			}
 		}
@@ -190,6 +198,9 @@ func inspectMchoseHID(info uintptr, d *deviceInfoData, path string, groups map[s
 		g = &mchoseHIDGroup{id: id, pid: a.Product}
 		groups[id] = g
 	}
+	if mchoseReceiver(g.pid) && strings.EqualFold(hidProductName(h), "MCHOSE A7 V3 Ultra+") {
+		g.a7UltraPlus = true
+	}
 	var prep uintptr
 	if r, _, e := getPreparsed.Call(uintptr(h), uintptr(unsafe.Pointer(&prep))); r == 0 || prep == 0 {
 		g.descriptorErr = errors.Join(g.descriptorErr, fmt.Errorf("HidD_GetPreparsedData：%w", e))
@@ -204,8 +215,8 @@ func inspectMchoseHID(info uintptr, d *deviceInfoData, path string, groups map[s
 	if !mchoseCollectionCompatible(a.Vendor, a.Product, caps.UsagePage, int(caps.InputLength), int(caps.OutputLength), true, true) {
 		return
 	}
-	inputID, inputErr := mchoseHasReportID(prep, caps, false)
-	outputID, outputErr := mchoseHasReportID(prep, caps, true)
+	inputID, inputErr := hidHasReportID(prep, caps, 0, 0x4d)
+	outputID, outputErr := hidHasReportID(prep, caps, 1, 0x4d)
 	if !inputID || !outputID {
 		g.descriptorErr = errors.Join(g.descriptorErr, inputErr, outputErr)
 		return
@@ -236,6 +247,10 @@ func discoverMchoseDevices(groups map[string]*mchoseHIDGroup) []device {
 					continue
 				}
 				d = probeMchoseDevice(g.id, g.pid, &mchoseWindows{handle: h})
+				if m, ok := d.Backend.(*mchoseMouse); ok && g.a7UltraPlus && m.reportedPID == 0x4026 {
+					m.model = mchoseModels[0x4033]
+					d.Info.Name, m.Name = m.model.Name, m.model.Name
+				}
 				if d.Backend != nil {
 					break
 				}

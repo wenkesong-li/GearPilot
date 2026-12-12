@@ -151,7 +151,13 @@ func (m *logitechMouse) readDPI() (dpiValue, byte, error) {
 	}
 	fn, min := byte(0x20), 5
 	if m.dpiFeature == 0x2202 {
-		fn, min = 0x50, 10
+		fn, min = 0x50, 5
+		if m.features.SeparateAxes {
+			min = 9
+		}
+		if m.lod {
+			min = 10
+		}
 	}
 	p, err := m.call(m.dpiIndex, fn, 0)
 	if err != nil {
@@ -180,15 +186,15 @@ func (m *logitechMouse) readDPI() (dpiValue, byte, error) {
 	lod := byte(0)
 	if m.lod {
 		lod = p[9]
-		if lod > 2 {
-			return v, lod, errors.New("设备 LOD 数值未知，不能安全保留该设置")
-		}
 	}
 	return v, lod, nil
 }
 func (m *logitechMouse) ReadDPI() (dpiValue, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if !m.closed && m.superstrikeProfile != nil && m.superstrikeProfile.dpi.X > 0 {
+		return m.superstrikeProfile.dpi, nil
+	}
 	v, _, err := m.readDPI()
 	return v, err
 }
@@ -245,6 +251,9 @@ func (m *logitechMouse) SetDPI(want dpiValue) (dpiValue, bool, error) {
 	if before == want {
 		return before, false, nil
 	}
+	if m.lod && lod > 2 {
+		return before, false, errors.New("设备 LOD 数值未知，不能安全保留该设置")
+	}
 	if err = m.verifyControlFeature(m.dpiFeature, m.dpiIndex); err != nil {
 		return before, false, err
 	}
@@ -271,6 +280,14 @@ func (m *logitechMouse) SetDPI(want dpiValue) (dpiValue, bool, error) {
 	return after, true, nil
 }
 
+func (m *logitechMouse) rateQuery(fn byte) ([]byte, error) {
+	// 8061 区分有线和 LIGHTSPEED，省略参数会错误地限制无线档位。
+	if m.rateFeature == 0x8061 && !m.direct {
+		return m.call(m.rateIndex, fn, 1)
+	}
+	return m.call(m.rateIndex, fn)
+}
+
 func (m *logitechMouse) discoverRate() {
 	var err error
 	m.rateFeature, m.rateIndex, err = m.chooseFeature(0x8061, 0x8060)
@@ -282,7 +299,7 @@ func (m *logitechMouse) discoverRate() {
 	if m.rateFeature == 0x8061 {
 		fn = 0x10
 	}
-	p, err := m.call(m.rateIndex, fn)
+	p, err := m.rateQuery(fn)
 	if err != nil {
 		m.rateErr = err
 		return
@@ -323,7 +340,7 @@ func (m *logitechMouse) readRate() (int, error) {
 	if m.rateFeature == 0x8061 {
 		fn = 0x20
 	}
-	p, err := m.call(m.rateIndex, fn)
+	p, err := m.rateQuery(fn)
 	if err != nil {
 		return 0, err
 	}
@@ -337,6 +354,9 @@ func (m *logitechMouse) readRate() (int, error) {
 func (m *logitechMouse) ReadRate() (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if !m.closed && m.superstrikeProfile != nil {
+		return m.superstrikeProfile.rate, nil
+	}
 	return m.readRate()
 }
 func (m *logitechMouse) SetRate(want int) (int, bool, error) {

@@ -3,7 +3,8 @@ package main
 // 依据 OpenRazer 6820f9da169d354bc7e6e93a0aa8683a6bb75792；线上的资料与逐型号表见 docs/MOUSE_PROTOCOL.md。
 // 仅描述已核对的鼠标命令。上层必须先检查能力，不能给未知 PID 套用默认写入协议。
 type mouseCapability struct {
-	MaxDPI        int   // >0 才支持04/85读取及04/05写入16位XY DPI；合法范围100..MaxDPI。
+	MaxDPI        int // >0 才支持04/85读取16位XY DPI；合法范围100..MaxDPI。
+	DPIReadOnly   bool
 	DPITID        byte  // DPI读取和写入均使用此TID；写入storage固定1，与上游实际报文一致。
 	DPILegacyRead bool  // 只表示04/85的arguments[0]=1；false为0。不是旧版单字节DPI。
 	PollTID       byte  // 回报率读取的TID，不一定等于写入TID。
@@ -137,6 +138,13 @@ var mouseCapabilities = map[uint16]mouseCapability{
 	0x00E0: {MaxDPI: 18000, DPITID: 0x1F, PollTID: 0x1F, PollWriteTID: 0x1F, PollRates: []int{125, 500, 1000}},
 	0x00E5: {MaxDPI: 50000, DPITID: 0x1F, PollTID: 0x1F, PollWriteTID: 0x1F, PollSecondTID: 0x1F, PollV2: true, PollDualWrite: true, PollRates: []int{125, 500, 1000, 2000, 4000, 8000}},
 	0x00E6: {MaxDPI: 50000, DPITID: 0x1F, PollTID: 0x1F, PollWriteTID: 0x1F, PollSecondTID: 0x1F, PollV2: true, PollDualWrite: true, PollRates: []int{125, 500, 1000, 2000, 4000, 8000}},
+	// 新机型依据 OpenSnek 的 USB 记录，仅启用已知的查询。
+	0x00E7: {MaxDPI: 50000, DPITID: 0x1f, DPIReadOnly: true},
+	0x00E8: {MaxDPI: 50000, DPITID: 0x1f, DPIReadOnly: true},
+	0x00EA: {MaxDPI: 33000, DPITID: 0x1f, DPIReadOnly: true},
+	0x00EB: {MaxDPI: 33000, DPITID: 0x1f, DPIReadOnly: true},
+	0x00EF: {},
+	0x00F0: {},
 }
 
 // 旧型号仍可识别；是否能发具体命令由对应能力字段单独决定。

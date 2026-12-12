@@ -149,11 +149,18 @@ func inspectLogitechHID(info uintptr, d *deviceInfoData, path string, groups map
 	if caps.UsagePage == 1 && caps.Usage == 2 {
 		group.mouse = true
 	}
-	if !hidppUsage(caps.UsagePage, caps.Usage, connection == "蓝牙") || caps.InputLength < 7 || caps.InputLength > 4096 || caps.OutputLength < 7 || caps.OutputLength > 4096 {
+	if !logitechCollection(pid, caps.UsagePage, caps.Usage, connection == "蓝牙") || caps.InputLength < 7 || caps.InputLength > 4096 || caps.OutputLength < 7 || caps.OutputLength > 4096 {
 		return
 	}
 	isHIDPP := func(id byte) bool { return hidppReportSize(id) > 0 }
 	inputs, outputs := hidReportIDs(prep, caps, false, isHIDPP), hidReportIDs(prep, caps, true, isHIDPP)
+	if caps.UsagePage == 0xff43 && connection != "蓝牙" {
+		id := byte(0x10 + caps.Usage - 0x0301)
+		size := uint16(hidppReportSize(id))
+		if caps.InputLength != size || caps.OutputLength != size || !inputs[id] || !outputs[id] {
+			return
+		}
+	}
 	if len(inputs) == 0 || len(outputs) == 0 {
 		return
 	}
@@ -191,8 +198,11 @@ func discoverLogitechDevices(groups map[string]*logitechHIDGroup) []device {
 	var devices []device
 	for _, g := range groups {
 		receiver, isReceiver := logitechReceiver(g.pid)
-		if !isReceiver && !g.mouse {
+		if !isReceiver && !g.mouse && logitechWiredNames[g.pid] == "" {
 			continue
+		}
+		if name := logitechWiredNames[g.pid]; name != "" {
+			g.name = name
 		}
 		if isReceiver {
 			g.name = receiver.Name

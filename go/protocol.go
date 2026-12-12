@@ -30,6 +30,7 @@ type reading struct {
 }
 
 type device struct {
+	Vendor      string
 	ID          string
 	VID         uint16
 	PID         uint16

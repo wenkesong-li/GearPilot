@@ -37,6 +37,7 @@ var logitechReceivers = map[uint16]receiverInfo{
 	0xC545: {"lightspeed", "罗技 LIGHTSPEED 接收器", 7, 1},
 	0xC547: {"lightspeed", "罗技 LIGHTSPEED 接收器", 7, 1},
 	0xC54D: {"lightspeed", "罗技 LIGHTSPEED 接收器", 7, 1},
+	0xC54F: {"lightspeed", "罗技 LIGHTSPEED 接收器", 1, 1},
 	// 27 MHz 以及自带 USB 集线器的旧蓝牙桥不能套用普通槽位查询。
 	// C51B 在 Solaar 被列为 Nano；采用 Linux 的明确 27 MHz 分类。
 	0xC513: {"27mhz", "罗技 MX3000 27 MHz 接收器", 0, 0},

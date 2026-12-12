@@ -1,34 +1,50 @@
-# 鼠标工具界面
+# Mouse Control 5.0.0 前端
 
-Vue 3 + TypeScript strict + Vite + Naive UI 2.45.3。按钮、输入框、开关、回报率选项、分页和弹窗使用组件库；图标来自 @vicons/tabler。外观由 `src/theme.ts` 的设计变量统一配置，`style.css` 负责页面布局。组件、图标与 Noto Sans SC 字体一起内嵌，不请求在线资源。
+Vue 3、TypeScript、Naive UI、Vite。Windows 应用通过 WebView2 显示内嵌单页。设备扫描和写入由 Go 执行。
 
-## 开发与构建
+![浅色主界面](../docs/images/overview.png)
 
-构建需要 Node.js 22.12+ 和 Bun。在本目录执行：
+## 运行
 
-```sh
+在 `frontend` 目录中使用 Node.js 22.12+ 和 Bun。
+
+```powershell
 bun install --frozen-lockfile
 bun test
 bun run build
 bun run dev
 ```
 
-开发服务只监听 `127.0.0.1:5173`。显式打开 `http://127.0.0.1:5173/?demo=1` 才启用演示数据，页面会一直显示演示标记。追加 `&stress=1` 可检查 12 台设备、长型号/ID/详情分页，以及第 3 台设备的读取失败状态；第二次刷新会返回长错误以检查失败展示。生产构建移除演示分支，无原生桥接时显示不可用。
+[演示入口](http://127.0.0.1:5173/?demo=1)包含雷蛇、MX Master 3S、GPW5、迈从 A7 Pro 与蜻蜓 F2 Master+。配置历史使用演示记录。追加 `&stress=1` 可检查 12 台设备、长名称、滚动详情、读取失败及陈旧状态。生产构建移除演示入口，普通浏览器打开成品不会读取鼠标。
 
-`dist/index.html` 是唯一构建产物，JS、CSS 和 SVG 均在该文件内，供 Go 桌面程序内嵌。构建脚本先执行 `vue-tsc --noEmit`；发现不能内嵌的输出资源时直接失败。
+## 界面与状态
 
-## 接口与状态
+| 文件 | 负责内容 |
+| --- | --- |
+| `src/App.vue` | 可折叠设备列表、当前设备、电量、DPI、回报率、同步与单窗口详情。 |
+| `src/components/DesktopSettings.vue` | 登录启动、关闭动作、主题、任务栏显示、品牌列表和关于页面。 |
+| `src/components/BrandIcon.vue` | 本地品牌图标及 VGN、VXE、ATK 的文字标识。 |
+| `src/components/ProfileHistory.vue` | 保存、备注、恢复和删除。展示设备可用性及恢复受限原因。 |
+| `src/types.ts` 与 `src/api.ts` | 品牌表、请求类型、响应验证。只接受品牌表自有属性，避免未知品牌进入组件。 |
+| `src/workspace.ts`、`src/drafts.ts` | 设备选择、并发状态、未应用的输入和异步结果归属。 |
+| `src/model.ts`、`src/profiles.ts` | 显示格式、范围校验、只读限制和可恢复性。 |
+| `src/theme.ts`、`src/style.css` | 主题、强调色、面板样式、尺寸与布局。 |
 
-`src/types.ts` 定义 `MouseAPI` 和 JSON 类型；`src/api.ts` 通过 `window.mouseNativeSubmit` 提交请求，按请求 ID 接收 `mouse:response` 事件。提交被接收不代表操作成功，最终结果有 120 秒等待上限；超时会提示结果未确认，要求刷新，不自动重试设置。原生接口与构建说明见 [开发文档](../docs/DEVELOPMENT.md)。
+在原生模式下，`window.mouseNativeSubmit` 接收请求。前端根据请求 ID 等待 `mouse:response`。设备断开时保持选中身份，避免把修改转移到同名设备。默认刷新间隔为 30 秒，编辑参数或执行操作时暂缓。变更 DPI 和回报率需要分别应用。
 
-`src/workspace.ts` 管理设备选择、忙状态、陈旧读数和响应归属。选择按完整设备 ID 保留，设备断开后不会把写入目标自动改为另一只鼠标。修改输入不直接写设备，DPI 和回报率分别应用。可选的 30 秒刷新在页面不可见、输入尚未提交或服务忙时暂停。
+| 外观设置 | 支持的品牌 |
+| --- | --- |
+| ![主题和样式](../docs/images/appearance.png) | ![七个品牌的可用功能](../docs/images/brands.png) |
 
-`src/drafts.ts` 按输入与当前读数的实际差异判断未提交状态。点击当前预设或把参数恢复为当前值不会暂停刷新；确有差异时，底部状态显示“存在未提交输入，自动刷新已暂停”。
+## 界面检查
 
-`src/model.ts` 负责输入提示和显示；原生后端仍需独立校验范围、双轴能力、只读模式和设备身份。协议读回不等于对硬件物理效果的测量。未知电量、等级、电压及部分查询失败各自保留真实含义。
+- 在默认 900 × 548 和最小 760 × 440 客户区检查布局、滚动与键盘焦点。打开品牌列表，按 Tab 后用 Home / End 检查首尾品牌。
+- 浅色和深色各检查一次。只读设备须保留读数，并解释为什么不能应用。无有效电量时不要显示 0%。
+- 更新文档配图时保留「演示」标识。主图使用 1060 × 648 视口，品牌列表使用足够高度以展示全部品牌。截图存入 `docs/images`，中英文首页使用相同图片。
+- `bun run build` 先执行 `vue-tsc --noEmit`，再产出单文件 `dist/index.html`。完整桌面构建见[开发说明](../docs/DEVELOPMENT.md)。
 
 ## 字体资源
 
-`src/fonts.css` 引用本地 `MouseUISans.woff2`，Vite 将其编码进单一 HTML。中文界面、后端消息和英文型号共用 400–700 可变字重；额外的设备字符回退到系统中文字体。正文与表单至少 14 px，次要说明至少 12 px，不对文字容器进行 transform 缩放。
+`src/fonts.css` 引用 `MouseUISans.woff2`，字重 400–700。缺字时回退到系统字体。在仓库根目录执行 `python scripts/update-ui-font.py` 检查字符覆盖和哈希。
 
-普通构建运行 `python3 scripts/update-ui-font.py` 检查资源哈希与项目字符覆盖（在仓库根目录）。新增文字后，维护者可从 Google Fonts 官方 `ofl/notosanssc` 下载完整 `NotoSansSC[wght].ttf` 和 `OFL.txt`，分别存为 `.cache/fonts/NotoSansSC.ttf`、`.cache/fonts/OFL.txt`，再运行 `python3 scripts/update-ui-font.py --refresh`。裁剪完全在本地进行，使用项目开发缓存中的 `fonttools==4.60.1` 与 `brotli==1.1.0`；普通构建和用户运行不需要这些工具。新资源与 `font-manifest.json`、许可一同保存。原始字体源码与许可：https://github.com/google/fonts/tree/main/ofl/notosanssc
+新增文字后，准备 [Noto Sans SC 原始字体与 OFL](https://github.com/google/fonts/tree/main/ofl/notosanssc)，分别保存为 `.cache/fonts/NotoSansSC.ttf`、`.cache/fonts/OFL.txt`。安装 fonttools 与 brotli 后执行 `python scripts/update-ui-font.py --refresh`。同步保留字体、`font-manifest.json` 和许可。普通构建无需字体转换工具。

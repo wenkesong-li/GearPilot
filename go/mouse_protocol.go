@@ -139,6 +139,9 @@ func setMouseDPI(d device, want dpiValue) (dpiValue, bool, error) {
 		return dpiValue{}, false, errors.New("此设备尚无 DPI 设置接口")
 	}
 	cap := mouseCapabilities[d.PID]
+	if cap.DPIReadOnly {
+		return dpiValue{}, false, errors.New(snapshotReason)
+	}
 	if err := validateDPI(cap, want); err != nil {
 		return dpiValue{}, false, err
 	}

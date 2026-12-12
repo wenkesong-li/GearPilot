@@ -142,9 +142,9 @@ ID 可从 -details 输出复制；只匹配完整 ID，不按型号或编号猜�
 设置后读取实际值核对；当前值已相同时跳过写入。
 每次设置一种参数；实际 DPI 范围与回报率档位以型号详情为准。
 
-支持 Windows 10 / 11 x64；支持雷蛇、罗技及部分赛睿、迈从鼠标和对应接收器。
+支持 Windows 10 / 11 x64，覆盖雷蛇、罗技、迈从、VGN 蜻蜓、VXE、ATK 和赛睿的部分鼠标与接收器。
 罗技通过 HID++ 动态探测电量、DPI、回报率；部分型号或连接方式只提供部分功能。
-迈从新协议族为实验性只读支持，尚无真机验证。
+GPW5、迈从 A7 Pro 与 VGN 蜻蜓 F2 Master+ 提供实验性读取。只读型号无法修改参数。
 USB、无线接收器与可访问的蓝牙接口依型号而定，不代表全系真机认证。
 未适配或读取失败会说明原因，不会把未知状态显示为 0。
 `, version)
@@ -418,7 +418,11 @@ func printSupported(w io.Writer) {
 			abilities = append(abilities, "电量")
 		}
 		if len(cap.DPIRanges) > 0 {
-			abilities = append(abilities, "DPI "+formatDPIRanges(cap.DPIRanges))
+			label := "DPI " + formatDPIRanges(cap.DPIRanges)
+			if cap.DPIReadOnly {
+				label += "（只读）"
+			}
+			abilities = append(abilities, label)
 		}
 		if len(cap.PollRates) > 0 {
 			abilities = append(abilities, "回报率 "+formatRates(cap.PollRates))
@@ -448,7 +452,25 @@ func printSupported(w io.Writer) {
 		m := mchoseModels[uint16(value)]
 		fmt.Fprintf(w, "  %04X  %s\n", value, displayName(m.Name))
 	}
-	fmt.Fprintln(w, "  共用接收器：1014 / 1018 / 1016；须有效响应确认鼠标型号。\n  电量、当前 DPI 与回报率只读；旧协议族未适配，尚无真机验证。")
+	fmt.Fprintln(w, "  共用接收器：1014 / 1018 / 1016；须有效响应确认鼠标型号。\n  电量、当前 DPI 与回报率只读，尚无真机验证。")
+	fmt.Fprintln(w, "\n其他迈从、VGN 蜻蜓、VXE 与 ATK · 实验性只读（按接口查询电量，部分型号可读 DPI 与回报率）")
+	var list []string
+	for key, p := range extraMice {
+		list = append(list, fmt.Sprintf("  %04X:%04X  %s", key.vid, key.pid, displayName(p.name)))
+	}
+	sort.Strings(list)
+	for _, line := range list {
+		fmt.Fprintln(w, line)
+	}
+	fmt.Fprintln(w, "\n罗技 G 系列有线型号 · 无线接收器按实际配对设备识别")
+	list = nil
+	for pid, name := range logitechWiredNames {
+		list = append(list, fmt.Sprintf("  046D:%04X  %s", pid, name))
+	}
+	sort.Strings(list)
+	for _, line := range list {
+		fmt.Fprintln(w, line)
+	}
 
 	fmt.Fprintln(w, "\n罗技鼠标 · HID++ 1.0 / 2.0 动态检测\n  连接：USB / LIGHTSPEED / Unifying / Bolt / 可访问的蓝牙接口\n  按鼠标实际公开的能力查询电量、DPI、回报率；有些功能可能只读或不可用。\n\n目录与协议适配不等于全系真机认证；每台鼠标的详情会列出实际可用能力。")
 }
