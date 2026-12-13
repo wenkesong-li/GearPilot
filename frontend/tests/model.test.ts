@@ -1,8 +1,29 @@
 import { describe, expect, test } from 'bun:test'
-import { batteryDisplay, validateDPIInput, validateRateInput } from '../src/model'
+import { batteryDisplay, dpiPresets, validateDPIInput, validateRateInput } from '../src/model'
 import { device } from './fixtures'
 
 describe('设备报告的设置边界', () => {
+  test('常用 DPI 每 100 一档，按实际范围和步长过滤', () => {
+    const c = device().capabilities
+    c.dpiRanges = [{ min: 100, max: 1000, step: 5 }, { min: 1000, max: 2000, step: 10 }, { min: 2000, max: 5000, step: 20 }]
+    expect(dpiPresets(c)).toEqual(Array.from({ length: 29 }, (_, i) => 400 + i * 100))
+    c.dpiRanges = [{ min: 900, max: 1500, step: 200 }]
+    expect(dpiPresets(c)).toEqual([900, 1100, 1300, 1500])
+    expect(dpiPresets(c, [900, 1000, 1500, 1700])).toEqual([900, 1500])
+    expect(dpiPresets(c, [])).toEqual([])
+    expect(dpiPresets(c, null)).toEqual([900, 1100, 1300, 1500])
+    c.dpiRanges = [{ min: 100, max: 44000, step: 5 }]
+    expect(dpiPresets(c, [875, 44000])).toEqual([875, 44000])
+  })
+  test('板载及设备自带档位保持原有顺序，不补充额外选项', () => {
+    const c = device().capabilities
+    c.controlMode = 'onboard'
+    c.dpiRanges = [{ min: 400, max: 3200, step: 50 }, { min: 850, max: 850, step: 1 }]
+    expect(dpiPresets(c)).toEqual([850])
+    c.dpiStages = [1600, 850, 1600]
+    expect(dpiPresets(c)).toEqual([1600, 850])
+    expect(dpiPresets(c, [900])).toEqual([1600, 850])
+  })
   test('连续范围、离散档位、步长与双轴分别校验，不擅自舍入', () => {
     const d = device()
     d.capabilities.dpiRanges = [{ min: 200, max: 12000, step: 50 }, { min: 16000, max: 16000, step: 1 }]

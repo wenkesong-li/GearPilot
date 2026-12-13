@@ -43,6 +43,7 @@ export interface Appearance {
   style: 'minimal' | 'soft'
 }
 export interface Preferences extends Appearance {
+  dpiPresets?: number[] | null
   startup: boolean
   tray: boolean
   taskbar: boolean
