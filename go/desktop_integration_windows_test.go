@@ -239,7 +239,7 @@ func TestDesktopNativeVueReadOnlyIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var browserExit *desktopIntegrationBrowserExit
-	w := &desktopWindow{service: newGUIService(discoverDevices), token: hex.EncodeToString(secret[:]), replies: make(chan desktopReply, 1), shutdownDone: make(chan struct{}), initializing: true}
+	w := &desktopWindow{service: newGUIService(discoverDesktopDevices), token: hex.EncodeToString(secret[:]), replies: make(chan desktopReply, 1), shutdownDone: make(chan struct{}), initializing: true}
 	desktopActive = w
 	defer func() {
 		w.closing.Store(true)
@@ -408,16 +408,26 @@ const fonts=()=>{
 };
 const layout=()=>{
  const regions=[],overflow=[],clips=v=>/^(hidden|clip|auto|scroll)$/.test(v);
- document.querySelectorAll('main,aside,header,footer,section,form,fieldset,input:not([type=hidden]):not([type=checkbox]):not([type=radio]),button,select,textarea,label,p,h1,h2,h3,[role=button],[role=alert],[role=status]').forEach(e=>{
-  if(!visible(e))return;const r=e.getBoundingClientRect(),clippedBy=[];
+ const scrollablePresets=e=>e.matches('.preset-list')&&/^(auto|scroll)$/.test(getComputedStyle(e).overflowY)&&e.scrollHeight>e.clientHeight;
+ // 快捷档位按行滚动。逐行验证所有按钮可见，随后还原用户的位置。
+ const positions=new Map();
+ document.querySelectorAll('main,aside,header,footer,section,form,fieldset,.preset-list,input:not([type=hidden]):not([type=checkbox]):not([type=radio]),button,select,textarea,label,p,h1,h2,h3,[role=button],[role=alert],[role=status]').forEach(e=>{
+  if(!visible(e))return;
+  if(e.matches('.preset-list > button')&&scrollablePresets(e.parentElement)){
+   const list=e.parentElement;
+   if(!positions.has(list))positions.set(list,list.scrollTop);
+   if(!e.previousElementSibling||e.previousElementSibling.offsetTop!==e.offsetTop)list.scrollTop=e.offsetTop;
+  }
+  const r=e.getBoundingClientRect(),clippedBy=[];
   for(let a=e.parentElement;a;a=a.parentElement){const c=getComputedStyle(a),b=a.getBoundingClientRect();if((clips(c.overflowX)&&(r.left<b.left-1||r.right>b.right+1))||(clips(c.overflowY)&&(r.top<b.top-1||r.bottom>b.bottom+1)))clippedBy.push(label(a));}
   regions.push({element:label(e),left:r.left,top:r.top,right:r.right,bottom:r.bottom,clippedBy});
  });
+ positions.forEach((top,list)=>{list.scrollTop=top;});
  document.querySelectorAll('*').forEach(e=>{
   if(!(e instanceof HTMLElement)||!visible(e))return;const s=getComputedStyle(e);
   // 设备名允许单行省略；表单和主要区域不能靠裁切来掩盖布局溢出。
   if(s.textOverflow==='ellipsis'&&s.whiteSpace==='nowrap'&&!e.querySelector('button,input,select,textarea'))return;
-  if((clips(s.overflowX)&&e.scrollWidth>e.clientWidth+1)||(clips(s.overflowY)&&e.scrollHeight>e.clientHeight+1))overflow.push({element:label(e),clientWidth:e.clientWidth,clientHeight:e.clientHeight,scrollWidth:e.scrollWidth,scrollHeight:e.scrollHeight,overflowX:s.overflowX,overflowY:s.overflowY});
+  if((clips(s.overflowX)&&e.scrollWidth>e.clientWidth+1)||(clips(s.overflowY)&&e.scrollHeight>e.clientHeight+1&&!positions.has(e)))overflow.push({element:label(e),clientWidth:e.clientWidth,clientHeight:e.clientHeight,scrollWidth:e.scrollWidth,scrollHeight:e.scrollHeight,overflowX:s.overflowX,overflowY:s.overflowY});
  });
  return{width:innerWidth,height:innerHeight,scrollWidth:Math.max(document.documentElement.scrollWidth,document.body.scrollWidth),scrollHeight:Math.max(document.documentElement.scrollHeight,document.body.scrollHeight),regions,overflow};
 };
@@ -586,7 +596,7 @@ addEventListener('mouse:test-minimum-layout',()=>{void capture('minimum');},{onc
 	if readyMessages != 1 || len(scanIDs) != 1 || !scanIDs[probe.Reply.ID] {
 		t.Fatalf("页面加载与真实扫描回包未匹配：ready=%d scan=%d reply=%q", readyMessages, len(scanIDs), probe.Reply.ID)
 	}
-	if !strings.Contains(probe.Title, "鼠标工具") || probe.Busy != "false" || strings.Contains(probe.Text, "界面演示") {
+	if !strings.Contains(probe.Title, "GearPilot") || probe.Busy != "false" || strings.Contains(probe.Text, "界面演示") {
 		t.Fatalf("Vue 未进入真实模式的扫描完成状态：title=%q aria-busy=%q", probe.Title, probe.Busy)
 	}
 	if probe.Reply.Error != "" {
@@ -617,12 +627,15 @@ addEventListener('mouse:test-minimum-layout',()=>{void capture('minimum');},{onc
 	if probe.State != "ready" {
 		t.Fatalf("扫描发现真实设备但页面未就绪：state=%q", probe.State)
 	}
-	brandPrefix := regexp.MustCompile(`(?i)^(Razer |Logitech |Logi |MCHOSE |雷蛇\s*|罗技\s*|迈从\s*)`)
+	brandPrefix := regexp.MustCompile(`(?i)^(Razer |Logitech |Logi |MCHOSE |CHERRY |雷蛇\s*|罗技\s*|迈从\s*)`)
 	selectedFound := false
 	for _, d := range snapshot.Devices {
 		if d.ID == probe.SelectedID {
 			selectedFound = true
 			name := brandPrefix.ReplaceAllString(d.Name, "")
+			if d.Kind == "keyboard" {
+				name = strings.TrimSuffix(name, " Wireless")
+			}
 			if name == "" || !strings.Contains(probe.Text, name) || !strings.Contains(minimumProbe.Text, name) {
 				t.Errorf("实际选中设备名称未出现在两个尺寸的 Vue：%q", d.Name)
 			}

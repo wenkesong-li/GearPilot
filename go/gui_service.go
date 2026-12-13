@@ -26,6 +26,8 @@ type guiSnapshot struct {
 	Devices   []guiDevice      `json:"devices"`
 }
 type guiDevice struct {
+	Board        string          `json:"board,omitempty"`
+	Kind         string          `json:"kind"`
 	ID           string          `json:"id"`
 	Name         string          `json:"name"`
 	Vendor       string          `json:"vendor"`
@@ -135,7 +137,7 @@ func (s *guiService) Scan() (snapshot guiSnapshot, err error) {
 	return snapshot, nil
 }
 
-func guiSelectDevice(devices []device, id string) (device, error) {
+func uniqueDevice(devices []device, id string) (device, error) {
 	if strings.TrimSpace(id) == "" {
 		return device{}, errors.New("必须指定完整设备 ID，未执行设置")
 	}
@@ -152,6 +154,17 @@ func guiSelectDevice(devices []device, id string) (device, error) {
 	}
 	if matches > 1 {
 		return device{}, errors.New("设备 ID 不唯一，请重新扫描；未执行设置")
+	}
+	return selected, nil
+}
+
+func guiSelectDevice(devices []device, id string) (device, error) {
+	selected, err := uniqueDevice(devices, id)
+	if err != nil {
+		return device{}, err
+	}
+	if selected.Info.Kind == "键盘" {
+		return device{}, errors.New(keyboardReadOnly)
 	}
 	return selected, nil
 }
@@ -231,13 +244,33 @@ func guiError(err error) string {
 func guiInt(value int) *int { return &value }
 
 func guiReadDevice(d device) guiDevice {
-	r := readMouse(d)
+	kind := "mouse"
+	var r deviceResult
+	if d.Info.Kind == "键盘" {
+		kind = "keyboard"
+		r.Reading, r.Err = readDevice(d)
+	} else {
+		r = readMouse(d)
+	}
 	f := deviceFeatures(d)
+	if d.systemPower != nil && (r.Err != nil || !f.Battery || r.Reading.PercentUnknown) {
+		f.Battery, f.BatteryReason = true, ""
+		r.Reading.Percent, r.Reading.PercentUnknown, r.Err = d.systemPower.Percent, false, nil
+		f.Notes = append(f.Notes, "电量来自 Windows 蓝牙设备属性。")
+	}
+	if kind == "keyboard" {
+		// 键盘不参与鼠标的写入、同步和配置历史，即使共享接收器或报告接口。
+		f = mouseFeatures{Battery: f.Battery, BatteryReason: f.BatteryReason, DiscoveryFailed: f.DiscoveryFailed,
+			DPIReadOnly: true, RateReadOnly: true, Notes: f.Notes}
+	}
 	cap := guiCapabilities{DPIStages: f.DPIStages, ControlMode: f.ControlMode, Battery: f.Battery, DPIRanges: make([]guiDPIRange, 0, len(f.DPIRanges)), SeparateAxes: f.SeparateAxes, PollRates: append([]int{}, f.PollRates...), DPIReadOnly: f.DPIReadOnly, RateReadOnly: f.RateReadOnly, BatteryReason: f.BatteryReason, DPIReason: f.DPIReason, RateReason: f.RateReason}
 	for _, v := range f.DPIRanges {
 		cap.DPIRanges = append(cap.DPIRanges, guiDPIRange{v.Min, v.Max, v.Step})
 	}
-	result := guiDevice{ID: d.ID, Name: deviceName(d), Vendor: "razer", Connection: d.Info.Connection, VID: deviceVID(d), PID: d.PID, Status: "identified", Capabilities: cap, Notes: append([]string{}, f.Notes...)}
+	result := guiDevice{Kind: kind, ID: d.ID, Name: deviceName(d), Vendor: "razer", Connection: d.Info.Connection, VID: deviceVID(d), PID: d.PID, Status: "identified", Capabilities: cap, Notes: append([]string{}, f.Notes...)}
+	if kind == "keyboard" && d.configure != nil {
+		result.Board = d.Board
+	}
 	if d.Vendor != "" {
 		result.Vendor = d.Vendor
 	} else if result.VID == 0x046d {
@@ -284,7 +317,7 @@ func guiReadDevice(d device) guiDevice {
 	if hasCapability || f.DiscoveryFailed || d.AccessError != nil {
 		result.Status = "unavailable"
 	}
-	if (f.Battery && r.Err == nil) || (result.DPI.X != nil) || (result.Rate.Hz != nil) {
+	if result.Board != "" || (f.Battery && r.Err == nil) || (result.DPI.X != nil) || (result.Rate.Hz != nil) {
 		result.Status = "online"
 	}
 	return result

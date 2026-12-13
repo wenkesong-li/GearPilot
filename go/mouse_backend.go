@@ -28,7 +28,7 @@ type mouseBackend interface {
 }
 
 func deviceVID(d device) uint16 {
-	if d.VID == 0 {
+	if d.VID == 0 && (d.Vendor == "" || d.Vendor == "razer") && d.Info.Connection != "蓝牙" {
 		return 0x1532
 	}
 	return d.VID

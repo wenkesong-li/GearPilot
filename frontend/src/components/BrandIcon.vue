@@ -7,11 +7,29 @@ import mchose from '../assets/mchose.png'
 
 defineProps<{ vendor: Vendor }>()
 const icons: Partial<Record<Vendor, string>> = { razer, logitech, mchose, steelseries }
+const initials: Partial<Record<Vendor, string>> = {
+  keychron: 'K', aula: 'AU', ajazz: 'AJ', epomaker: 'EP', nuphy: 'Nu', ikbc: 'iK',
+  lofree: 'Lo', weikav: 'W', cidoo: 'C', monsgeek: 'MG', meletrix: 'M', redragon: 'RD',
+  dareu: 'D', asus: 'AS', msi: 'MSI', akko: 'Ak', rk: 'RK',
+}
 </script>
 
 <template>
   <span class="brand-mark" :class="vendor" aria-hidden="true">
-    <img v-if="icons[vendor]" :src="icons[vendor]" alt="">
+    <svg v-if="vendor === 'cherry'" viewBox="0 0 36 36" focusable="false">
+      <rect x="2" y="8" width="32" height="20" rx="4" fill="none" stroke="currentColor" stroke-width="2.5"/>
+      <path d="M7 14h1m4 0h1m4 0h1m4 0h1m4 0h1M7 18.5h1m4 0h1m4 0h1m4 0h1m4 0h1M12 23h11"
+        stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+    </svg>
+    <img v-else-if="icons[vendor]" :src="icons[vendor]" alt="">
+    <svg v-else-if="vendor === 'generic'" viewBox="0 0 36 36" focusable="false">
+      <rect x="3" y="6" width="30" height="24" rx="6" fill="none" stroke="currentColor" stroke-width="2.5"/>
+      <path d="M10 18h.1m7.9 0h.1m7.9 0h.1" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+    </svg>
+    <svg v-else-if="initials[vendor]" viewBox="0 0 36 36" focusable="false">
+      <rect x="1" y="1" width="34" height="34" rx="9" fill="var(--mc-tint)"/>
+      <text class="initial" x="18" y="24" text-anchor="middle">{{ initials[vendor] }}</text>
+    </svg>
     <svg v-else viewBox="0 0 36 36" focusable="false">
       <text x="18" y="23" text-anchor="middle" textLength="32" lengthAdjust="spacingAndGlyphs">{{ vendor.toUpperCase() }}</text>
     </svg>
@@ -23,6 +41,11 @@ const icons: Partial<Record<Vendor, string>> = { razer, logitech, mchose, steels
 img { display: block; width: 100%; filter: brightness(0) invert(94%); }
 svg { width:100%; fill:currentColor; }
 text { font: italic 900 15px 'Segoe UI', sans-serif; letter-spacing:-.5px; }
+.initial { fill:var(--mc-accent); font:700 17px 'Segoe UI', sans-serif; }
+.msi .initial { font-size:14px; }
+.cherry { color:#ff8799; line-height:1; }
+.cherry svg { display:block; height:100%; }
+:global(html[data-theme=light] .brand-mark.cherry) { color:#be2645; }
 .vgn { color:#6adaca; }
 .vxe { color:#ff9f81; }
 .atk { color:#cbabff; }

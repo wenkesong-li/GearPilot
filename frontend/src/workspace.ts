@@ -61,7 +61,7 @@ export function createWorkspace(api: Pick<MouseAPI, 'scan' | 'setMode' | 'setDPI
   }
   async function mutate(kind: 'dpi' | 'rate' | 'restore', operation: (id: string) => Promise<Mutation>, targets: MouseDevice[] = []): Promise<boolean> {
     const device = selected()
-    if (closed || state.busy || !device || device.status !== 'online' || state.stale) return false
+    if (closed || state.busy || !device || device.kind === 'keyboard' || device.status !== 'online' || state.stale) return false
     const current = ++generation
     const batch = targets.length ? targets : [device]
     let completed = 0
@@ -91,13 +91,14 @@ export function createWorkspace(api: Pick<MouseAPI, 'scan' | 'setMode' | 'setDPI
   async function applyDPI(x: number, y: number, peers: readonly string[] = []): Promise<boolean> {
     if (!peers.length) return mutate('dpi', id => api.setDPI(id, x, y))
     const source = selected()
-    if (!source || closed || state.busy || state.stale) return false
+    if (!source || source.kind === 'keyboard' || closed || state.busy || state.stale) return false
     const targets: MouseDevice[] = []
     state.notice = ''; state.error = ''
     for (const id of new Set([source.id, ...peers])) {
       const matches = state.snapshot?.devices.filter(item => item.id === id) ?? []
       if (matches.length > 1) { state.error = '同步设备身份重复，请重新连接。'; return false }
       const d = matches[0]
+      if (d?.kind === 'keyboard') { state.error = '键盘不参与 DPI 同步。'; return false }
       if (!d) { state.error = '同步设备已断开，请重新选择。'; return false }
       const validation = validateDPIInput(d, String(x), String(y), x === y)
       if (!validation.value || validation.value.y !== y) {

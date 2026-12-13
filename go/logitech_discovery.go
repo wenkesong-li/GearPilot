@@ -7,21 +7,23 @@ type logitechHIDCandidate struct {
 	spec hidppCollectionSpec
 }
 type logitechHIDGroup struct {
-	id, name, connection string
-	pid                  uint16
-	mouse                bool
-	candidates           []logitechHIDCandidate
-	accessError          error
+	id, name, connection              string
+	pid                               uint16
+	mouse, keyboard, includeKeyboards bool
+	candidates                        []logitechHIDCandidate
+	accessError                       error
 }
 
 func logitechIdentification(g *logitechHIDGroup, id, name, reason string) device {
-	if name == "" {
-		name = fmt.Sprintf("Logitech 鼠标（PID %04X）", g.pid)
-	}
 	caps := mouseFeatures{BatteryReason: reason, DPIReason: reason, RateReason: reason, Notes: []string{reason}}
 	kind := "鼠标"
 	if _, ok := logitechReceiver(g.pid); ok && id == g.id {
 		kind = "接收器"
+	} else if id == g.id && g.keyboard && !g.mouse {
+		kind = "键盘"
+	}
+	if name == "" {
+		name = fmt.Sprintf("Logitech %s（PID %04X）", kind, g.pid)
 	}
 	return device{ID: id, VID: 0x046d, PID: g.pid, Info: modelInfo{Name: name, Kind: kind, Connection: g.connection}, Caps: &caps}
 }
@@ -55,7 +57,11 @@ func probeLogitechGroup(g *logitechHIDGroup, receiver receiverInfo, isReceiver b
 				lastErr = pairErr
 			}
 		}
-		m, probeErr := probeLogitechEndpoint(t, g.pid, address)
+		keyboardHint := pairing.Kind == "键盘" || (!isReceiver && g.keyboard && !g.mouse && logitechWiredNames[g.pid] == "")
+		if keyboardHint && !g.includeKeyboards {
+			continue
+		}
+		m, probeErr := probeLogitechEndpoint(t, g.pid, address, keyboardHint)
 		id := g.id
 		if isReceiver {
 			id += fmt.Sprintf("#slot=%d", address)
@@ -65,11 +71,17 @@ func probeLogitechGroup(g *logitechHIDGroup, receiver receiverInfo, isReceiver b
 			if fastSlot && g.pid == 0xc54d {
 				pairing, _ = readLogitechPairing(t, address, receiver.Family)
 			}
-			if pairing.Paired && (pairing.Kind == "鼠标" || pairing.Kind == "轨迹球") {
+			if pairing.Paired && (pairing.Kind == "鼠标" || pairing.Kind == "轨迹球" || (g.includeKeyboards && pairing.Kind == "键盘")) {
 				if pairing.Identity != "" {
 					id += "#id=" + pairing.Identity
 				}
-				devices = append(devices, logitechIdentification(g, id, pairing.Name, "鼠标当前不应答："+probeErr.Error()))
+				name := pairing.Name
+				if name == "" {
+					name = fmt.Sprintf("Logitech %s（槽位 %d）", pairing.Kind, address)
+				}
+				d := logitechIdentification(g, id, name, pairing.Kind+"当前不应答："+probeErr.Error())
+				d.Info.Kind = pairing.Kind
+				devices = append(devices, d)
 			}
 			continue
 		}
@@ -81,21 +93,33 @@ func probeLogitechGroup(g *logitechHIDGroup, receiver receiverInfo, isReceiver b
 		} else {
 			m.SetDirectConnection()
 		}
-		if !m.IsMouse && !isReceiver {
-			m.SetReceiverIdentity(g.name, "鼠标", "")
+		if !isReceiver {
+			kind := "鼠标"
+			if keyboardHint {
+				kind = "键盘"
+			}
+			m.SetReceiverIdentity(g.name, kind, "")
 		}
-		if !m.IsMouse || (!isReceiver && address == 0xff && len(addresses) > 1 && m.dpiIndex == 0 && !m.features.Battery) {
+		if !m.IsMouse && !(g.includeKeyboards && m.Kind == "键盘") {
+			continue
+		}
+		if !isReceiver && address == 0xff && len(addresses) > 1 && m.dpiIndex == 0 && !m.features.Battery {
 			continue
 		}
 		if m.Identity != "" {
 			id += "#id=" + m.Identity
 		}
-		name := m.gamingName(g.pid, pairing.WPID)
-		if name == logitechWiredNames[0xc094] || name == logitechWiredNames[0xc09b] {
-			m.prepareGPWControl()
-		}
-		if name == logitechWiredNames[0xc0a8] {
-			m.prepareGPW5()
+		name := m.Name
+		if m.IsMouse {
+			name = m.gamingName(g.pid, pairing.WPID)
+			if name == logitechWiredNames[0xc094] || name == logitechWiredNames[0xc09b] {
+				m.prepareGPWControl()
+			}
+			if name == logitechWiredNames[0xc0a8] {
+				m.prepareGPW5()
+			}
+		} else if name == "" || name == "Logitech HID++ 设备" {
+			name = "Logitech HID++ 键盘"
 		}
 		if name == "" {
 			name = g.name
@@ -118,6 +142,9 @@ func probeLogitechGroup(g *logitechHIDGroup, receiver receiverInfo, isReceiver b
 	}
 	if len(devices) == before {
 		reason := "未发现在线且可识别的鼠标"
+		if g.includeKeyboards {
+			reason = "未发现在线且可识别的键鼠"
+		}
 		if lastErr != nil {
 			reason += "：" + lastErr.Error()
 		}

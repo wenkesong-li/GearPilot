@@ -12,9 +12,9 @@ createdSha256、receivedSha256、destination、verifiedAt。
 不会自行证明远端 destination 当前仍可用。清理期间不得并行启动本项目构建。
 任意预检失败均不开始删除；执行中失败立即停止，已删除批次可从归档恢复。
 .EXAMPLE
-.\prune-builds.ps1 -ProjectRoot D:\Developer\MouseControl -KeepBatch gui\release-01 -ManifestPath .\receipt.json
+.\prune-builds.ps1 -ProjectRoot D:\Developer\GearPilot -KeepBatch gui\release-01 -ManifestPath .\receipt.json
 .EXAMPLE
-.\prune-builds.ps1 -ProjectRoot D:\Developer\MouseControl -KeepBatch gui\release-01 -ManifestPath .\receipt.json -Execute
+.\prune-builds.ps1 -ProjectRoot D:\Developer\GearPilot -KeepBatch gui\release-01 -ManifestPath .\receipt.json -Execute
 #>
 [CmdletBinding()]
 param(

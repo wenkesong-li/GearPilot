@@ -122,10 +122,10 @@ func (w *desktopWindow) renderBattery() {
 	if s.prefs.TrayNumber && s.number != 0 {
 		n.Icon = s.number
 	}
-	if s.prefs.Tray && s.prefs.TrayEach && s.prefs.TrayNumber && len(rows)>0 && rows[0].id!=d.ID {
+	if s.prefs.Tray && s.prefs.TrayEach && s.prefs.TrayNumber && len(rows) > 0 && rows[0].id != d.ID {
 		// 选中的设备刚断开，托盘首图标仍对应列表第一台，按钮不自动切换设备。
-		if icon:=numberIcon(rows[0].percent,rows[0].charging);icon!=0{
-			n.Icon=icon
+		if icon := numberIcon(rows[0].percent, rows[0].charging); icon != 0 {
+			n.Icon = icon
 			defer desktopUser32.NewProc("DestroyIcon").Call(icon)
 		}
 	}
@@ -150,7 +150,7 @@ func (w *desktopWindow) renderBattery() {
 		if len(low) > 0 {
 			n.Flags |= 16
 			n.InfoFlags = 2
-			copy(n.Title[:], syscall.StringToUTF16("鼠标电量低"))
+			copy(n.Title[:], syscall.StringToUTF16("设备电量低"))
 			copy(n.Info[:], syscall.StringToUTF16(indicatorTip(low)))
 		}
 		if !s.added || !w.notify(1, &n) {
@@ -162,11 +162,11 @@ func (w *desktopWindow) renderBattery() {
 	if s.prefs.Taskbar && s.prefs.Badge {
 		badge = s.number
 	}
-	title := "Mouse Control"
-	if s.prefs.Taskbar && s.prefs.Progress && len(rows)>1 {
-		title=indicatorTitle(rows)
+	title := "GearPilot"
+	if s.prefs.Taskbar && s.prefs.Progress && len(rows) > 1 {
+		title = indicatorTitle(rows)
 	} else if d.Status == "online" && b.Percent != nil && s.prefs.Taskbar && s.prefs.Progress {
-		title = fmt.Sprintf("%d%% · Mouse Control", *b.Percent)
+		title = fmt.Sprintf("%d%% · GearPilot", *b.Percent)
 	}
 	desktopUser32.NewProc("SetWindowTextW").Call(w.hwnd, uintptr(unsafe.Pointer(desktopText(title))))
 	w.overlay(badge, tip)

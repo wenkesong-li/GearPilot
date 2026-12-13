@@ -7,7 +7,7 @@ import (
 )
 
 func TestDesktopNavigationAllowsOnlyOneExactEmbeddedDocument(t *testing.T) {
-	const html = "<html><body>鼠标工具</body></html>"
+	const html = "<html><body>GearPilot</body></html>"
 	dataURI := "data:text/html;charset=utf-8;base64," + base64.StdEncoding.EncodeToString([]byte(html))
 	for _, initial := range []string{"about:blank", dataURI} {
 		gate := newDesktopNavigationGate(html)

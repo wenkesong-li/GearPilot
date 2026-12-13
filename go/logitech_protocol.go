@@ -147,10 +147,10 @@ func requireHIDPPData(p []byte, n int) error {
 }
 
 func probeLogitech(t hidppTransport, address byte) (*logitechMouse, error) {
-	return probeLogitechAt(t, address, address == 0xff)
+	return probeLogitechAt(t, address, address == 0xff, false)
 }
 
-func probeLogitechAt(t hidppTransport, address byte, direct bool) (*logitechMouse, error) {
+func probeLogitechAt(t hidppTransport, address byte, direct, keyboardHint bool) (*logitechMouse, error) {
 	if t == nil || (address != 0xFF && (address < 1 || address > 7)) {
 		return nil, errors.New("无效 HID++ 地址或传输")
 	}
@@ -178,14 +178,19 @@ func probeLogitechAt(t hidppTransport, address byte, direct bool) (*logitechMous
 	}
 	m.Protocol = fmt.Sprintf("HID++ %d.%d", p[0], p[1])
 	m.readNameAndKind()
+	if !m.kindKnown && keyboardHint {
+		m.Kind, m.kindKnown = "键盘", true
+	}
 	m.identity, m.identityErr = m.readIdentity()
 	m.Identity = m.identity
 	if m.identityErr != nil && !errors.Is(m.identityErr, errHIDPPFeature) {
 		m.features.Notes = append(m.features.Notes, "唯一身份读取失败："+m.identityErr.Error())
 	}
-	// 明确的键盘、接收器等只返回身份，不向它们发鼠标控制功能请求。
-	if !m.kindKnown || m.IsMouse {
+	// HID++ 的电量特性是通用的，鼠标传感器与回报率查询不适用于键盘。
+	if !m.kindKnown || m.IsMouse || m.Kind == "键盘" {
 		m.discoverBattery()
+	}
+	if !m.kindKnown || m.IsMouse {
 		m.discoverDPI()
 		m.discoverRate()
 	}

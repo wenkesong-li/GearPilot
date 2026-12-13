@@ -1,4 +1,4 @@
-# 罗技接收器目录与只读路由 · 5.0.0
+# 罗技接收器目录与只读路由 · 6.0.0
 
 本页记录 Windows HID 的接口选择与接收器路由。只读查询也需要发送 HID Output 报告。扫描不会改变配对、通知、板载模式或设备设置。
 
@@ -31,9 +31,9 @@ Solaar 另有 `17EF:6042` 的 Lenovo 接收器；它不是 `046D:6042`，故没�
 ## Windows 识别与安全探测边界
 
 1. 枚举 HID collection，用零访问权限句柄读取 `HidD_GetAttributes` 和 HID caps，先确认真实 VID/PID。按物理 USB 实例归并；同 PID 的多个实例必须分开。
-2. 非接收器须有 Generic Desktop / Mouse 集合（`01/02`）或命中精确的有线鼠标 PID。通用厂商 ID 无法证明鼠标身份。明确返回键盘、接收器等类型时，不进入鼠标设置流程。
+2. 非接收器的鼠标识别须有 Generic Desktop / Mouse 集合（`01/02`）或命中精确的有线鼠标 PID。通用厂商 ID 无法证明鼠标身份。启用键盘枚举时，带键盘集合和候选控制接口的直连设备也可进入电量探测。明确返回键盘、接收器等类型时，不进入鼠标设置流程。
 3. 通用控制集合为 `FF00`，描述符须提供相应的 `10` / 7、`11` / 20 或 `12` / 64 字节报告。输入和输出集合可以分离。`C54F` 和有线 `C0A9` 另支持 `FF43:0301` 与 `FF43:0302`，分别严格校验 7 字节短报告与 20 字节长报告。
-4. 普通接收器先查配对记录，再向候选槽位发送只读 ping。`C54D` 与 `C54F` 的 1 号槽先发 HID++ 2 长报告，失败时再尝试常规报告。`C54D` 可回到配对表路径。`C54F` 跳过 HID++ 1 配对寄存器。旧配对记录不能作为鼠标在线的依据。
+4. 普通接收器先查配对记录，再向候选槽位发送只读 ping。`C54D` 与 `C54F` 的 1 号槽先发 HID++ 2 长报告，失败时再尝试常规报告。`C54D` 可回到配对表路径。`C54F` 跳过 HID++ 1 配对寄存器。配对槽指向键盘且已启用键盘枚举时，按键盘路径查询。旧配对记录不能作为键鼠在线的依据。
 5. 逻辑身份至少包含物理父设备 ID 和槽位；有可靠 WPID/serial 时一并记录。重新配对可把同一槽位换成另一只设备，不能单靠 `PID+slot` 沿用旧能力缓存或设置目标。
 
 [Microsoft HidD_GetAttributes](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/hidsdi/nf-hidsdi-hidd_getattributes) 明确返回 collection 的属性；[HIDAPI Windows 实现](https://github.com/libusb/hidapi/blob/master/windows/hid.c) 使用该函数取 VID/PID，并用父节点 CompatibleIds 判断总线类型。
@@ -81,7 +81,7 @@ Bolt 的 selector 使用 `base+n`，普通配对使用 `base+n-1`，不能共享
 - [G Pro Wireless](https://github.com/libratbag/libratbag/blob/b8d4d3ca1f4d6b23c664ffee2888b8eb669bee21/data/devices/logitech-g-pro-wireless.device)：`USB C088` 明确 `DeviceIndex=1`；同文件 `4079` 是无线 WPID，不能当 USB 接收器 PID。
 - [G602](https://github.com/libratbag/libratbag/blob/b8d4d3ca1f4d6b23c664ffee2888b8eb669bee21/data/devices/logitech-g602.device) 的 `402C` 和 [G700 wireless](https://github.com/libratbag/libratbag/blob/b8d4d3ca1f4d6b23c664ffee2888b8eb669bee21/data/devices/logitech-g700-wireless.device) 的 `C531` 使用 index 1，分别是无线子设备/已知接收器路由，不是另两个直连例外。
 - [POWERPLAY](https://github.com/libratbag/libratbag/blob/b8d4d3ca1f4d6b23c664ffee2888b8eb669bee21/data/devices/logitech-g-powerplay.device) 的 `405F` 使用 index 7，说明高编号可能是配件，必须再检查设备类型，不能全部当鼠标。
-- G915/G915 TKL 的 index 1 是键盘范围，本鼠标工具不据此主动探测键盘。
+- G915/G915 TKL 的 index 1 属于键盘范围。程序按集合、配对信息和 HID++ 回复识别类型，键盘只开放匹配的电量能力。
 
 其他直连鼠标先用 `FF`。已收录的 G 系列在必要时可回退地址 1。蓝牙仅在确认物理组后接受 `FF` 请求返回 `00`，仍校验 nonce、feature、function 和 Software ID。此例外不适用于无线接收器。
 

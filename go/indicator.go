@@ -17,6 +17,9 @@ func shortModel(name string) string {
 	if i := strings.Index(name, "(GPW"); i >= 0 && strings.HasSuffix(name, ")") {
 		return name[i+1 : len(name)-1]
 	}
+	if strings.HasPrefix(name, "CHERRY ") {
+		return strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(name, "CHERRY "), " Wireless"), " TKL")
+	}
 	short, _, _ := strings.Cut(name, " · ")
 	if brand, model, ok := strings.Cut(short, " "); ok {
 		switch strings.ToLower(brand) {
@@ -97,7 +100,7 @@ func indicatorTitle(rows []indicatorRow) string {
 	if len(rows) > 3 {
 		parts = append(parts, fmt.Sprintf("+%d", len(rows)-3))
 	}
-	return strings.Join(append(parts, "Mouse Control"), " · ")
+	return strings.Join(append(parts, "GearPilot"), " · ")
 }
 
 func utf16Clip(s string, limit int) string {
@@ -118,7 +121,7 @@ func utf16Clip(s string, limit int) string {
 // NOTIFYICONDATAW 的 szTip 含终止符共 128 个 UTF-16 单元。
 func indicatorTip(rows []indicatorRow) string {
 	if len(rows) == 0 {
-		return "鼠标工具 · 未连接"
+		return "GearPilot · 未连接"
 	}
 	n := min(len(rows), 6)
 	lines := make([]string, 0, n+1)

@@ -71,7 +71,7 @@ func savePreferences(p preferences) error {
 
 func startupLink() (string, error) {
 	dir, err := windows.KnownFolderPath(windows.FOLDERID_Startup, 0)
-	return filepath.Join(dir, "Mouse Control.lnk"), err
+	return filepath.Join(dir, "GearPilot.lnk"), err
 }
 
 func setStartup(enable bool) error {
@@ -325,7 +325,7 @@ func (w *desktopWindow) trayMenu() {
 		return
 	}
 	defer desktopUser32.NewProc("DestroyMenu").Call(menu)
-	for i, label := range []string{"打开鼠标工具", "退出"} {
+	for i, label := range []string{"打开 GearPilot", "退出"} {
 		desktopUser32.NewProc("AppendMenuW").Call(menu, 0, uintptr(i+1), uintptr(unsafe.Pointer(desktopText(label))))
 	}
 	var pos [2]int32

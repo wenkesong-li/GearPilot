@@ -1,4 +1,5 @@
 import type { MouseDevice } from './types'
+import { boardHint } from './board75'
 import { vendorNames } from './types'
 
 export function paginateText(text: string, columns = 26, rows = 7): string[] {
@@ -30,6 +31,25 @@ export function deviceReport(d: MouseDevice) {
   const charge = b.chargeText || (b.charging === null ? '充电状态未知' : b.charging ? '正在充电' : '未充电')
   const voltage = b.voltageMV === null ? '' : b.voltageMV + ' mV'
   const power = b.percent === null ? b.level || voltage || '未知' : b.percent + '%'
+  const hardware = d.vid || d.pid ? hex(d.vid) + ' / ' + hex(d.pid) : '系统未提供'
+  if (d.kind === 'keyboard') {
+    return {
+      vendor: vendorNames[d.vendor],
+      readings: [
+        { title: '剩余电量', value: power, detail: b.level },
+        { title: '充电状态', value: b.charging === null ? '未知' : charge, detail: voltage },
+        { title: '连接方式', value: d.connection, detail: '' },
+      ],
+      fields: [
+        { label: '设备类型', value: '键盘' },
+        { label: 'VID / PID', value: hardware },
+        { label: '电量监测', value: c.battery ? '只读，不采集按键内容' : '当前接口未提供' },
+        { label:'键盘管理', value:d.vendor === 'cherry' && d.vid===0x046a && d.pid===0x01db ? 'MX 8.3 · 打开键盘图核对接收器' : boardHint(d) },
+      ],
+      issues: [b.error || c.batteryReason].filter(Boolean),
+      notes: d.notes,
+    }
+  }
   const axes = dpi.x === dpi.y ? String(dpi.x ?? '未知') : 'X ' + (dpi.x ?? '未知') + ' / Y ' + (dpi.y ?? '未知')
   const readings = [
     { title: '电量', value: power, detail: [charge, b.level, voltage].filter(v => v && v !== power).join(' · ') },
@@ -39,7 +59,7 @@ export function deviceReport(d: MouseDevice) {
   const fields = [
     { label: 'DPI 范围', value: c.dpiRanges.map(r => r.min === r.max ? String(r.min) : r.min + '–' + r.max + '，步长 ' + r.step).join(' / ') || '未提供' },
     { label: '回报率档位', value: c.pollRates.length ? c.pollRates.join(' / ') + ' Hz' : '未提供' },
-    { label: 'VID / PID', value: hex(d.vid) + ' / ' + hex(d.pid) },
+    { label: 'VID / PID', value: hardware },
     { label: '设备 ID', value: d.id },
   ]
   const messages = new Map<string, string[]>()

@@ -1,4 +1,12 @@
-export const vendorNames = { razer: '雷蛇', logitech: '罗技', mchose: '迈从', steelseries: '赛睿', vgn: 'VGN', vxe: 'VXE', atk: 'ATK' } as const
+import type { KeyboardCommand, KeyboardState } from './keyboard'
+import type { Board, BoardCommand, BoardReply } from './board75'
+export const vendorNames = {
+  cherry: '樱桃', razer: '雷蛇', logitech: '罗技', mchose: '迈从', steelseries: '赛睿',
+  vgn: 'VGN', vxe: 'VXE', atk: 'ATK', asus: '华硕', keychron: 'Keychron', aula: '狼蛛',
+  ajazz: '黑爵', dareu: '达尔优', nuphy: 'NuPhy', rk: 'RK', epomaker: 'EPOMAKER',
+  ikbc: 'iKBC', lofree: '洛斐', redragon: '红龙', msi: '微星', akko: 'Akko',
+  monsgeek: 'MonsGeek', cidoo: 'CIDOO', weikav: 'WEIKAV', meletrix: 'Meletrix', generic: '通用',
+} as const
 export type Vendor = keyof typeof vendorNames
 export interface DPIRange { min: number; max: number; step: number }
 export interface Capabilities {
@@ -15,6 +23,8 @@ export interface Capabilities {
   rateReason: string
 }
 export interface MouseDevice {
+  board?: Board
+  kind?: 'mouse' | 'keyboard'
   id: string
   name: string
   vendor: Vendor
@@ -65,6 +75,8 @@ export interface ProfileValues { x: number; y: number; rate: number }
 export interface MouseProfile extends ProfileValues { note: string; savedAt: string }
 export type ProfileAction = 'profiles' | 'saveProfile' | 'editProfile' | 'deleteProfile'
 export interface MouseAPI {
+  onboard?(deviceId: string, board: BoardCommand): Promise<BoardReply>
+  keyboard?(deviceId: string, keyboard: KeyboardCommand): Promise<KeyboardState>
   history?(deviceId: string, action: ProfileAction, profile?: ProfileValues, note?: string): Promise<MouseProfile[]>
   restoreProfile?(deviceId: string, profile: ProfileValues): Promise<Mutation>
   shell?(action: ShellCommand, preferences?: Preferences, deviceId?: string): Promise<unknown>
@@ -75,6 +87,8 @@ export interface MouseAPI {
   dispose?(): void
 }
 export type MouseRequest =
+  | { id: string; action: 'onboard'; deviceId: string; board: BoardCommand }
+  | { id:string; action:'keyboard'; deviceId:string; keyboard:KeyboardCommand }
   | { id: string; action: ProfileAction | 'restoreProfile'; deviceId: string; profile?: ProfileValues & { note?: string } }
   | { id: string; action: ShellCommand; preferences?: Preferences; deviceId?: string }
   | { id: string; action: 'hostMode' | 'onboardMode'; deviceId: string }

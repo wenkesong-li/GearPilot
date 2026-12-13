@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
-import { NButton, NIcon, NModal, NSwitch, NCheckbox } from 'naive-ui'
+import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
+import { NButton, NIcon, NInput, NModal, NSwitch, NCheckbox } from 'naive-ui'
 import { Palette, Settings } from '@vicons/tabler'
 import { version } from '../../package.json'
 import { readableNotes, useSoftwareUpdate } from '../softwareUpdate'
@@ -8,6 +8,7 @@ import IndicatorPreview from './IndicatorPreview.vue'
 import DPIPresetSettings from './DPIPresetSettings.vue'
 import BrandIcon from './BrandIcon.vue'
 import { vendorNames } from '../types'
+import { findBrands, type Filter } from '../brandCatalog'
 import { defaults, accents } from '../theme'
 import { Sun, Moon, DeviceDesktop } from '@vicons/tabler'
 import type { MouseAPI, Preferences, MouseDevice, Appearance } from '../types'
@@ -38,15 +39,10 @@ async function visitAuthor(event: MouseEvent) {
 }
 const pages = ['常规', '常用 DPI', '外观', '系统托盘', '任务栏', '软件更新', '支持的品牌', '关于我们'] as const
 const page = ref<typeof pages[number]>('常规')
-const brands = [
-  { vendor: 'razer', title: 'Razer', note: '毒蝰、炼狱蝰蛇、巴塞利斯蛇等。电量、DPI 和回报率因型号而异。' },
-  { vendor: 'logitech', title: 'Logitech', note: 'GPW 至 GPW5（PRO X2 SUPERSTRIKE）、G502、G703 等。GPW2 支持板载切档和主机模式。' },
-  { vendor: 'mchose', title: 'MCHOSE', note: 'A7 Pro、A7 V2 / V3、L7、K7 等部分型号可读电量、DPI 和回报率。部分 A5、G3 仅可读电量。' },
-  { vendor: 'vgn', title: 'VGN', note: '蜻蜓 F1 Pro 支持切档和自定义 DPI。F2 Master+ 可读 DPI 和回报率。蜻蜓 3、King 等部分型号可读电量。' },
-  { vendor: 'vxe', title: 'VXE', note: 'R1、R1 Pro / Pro Max、MAD R 等部分型号可读电量。' },
-  { vendor: 'atk', title: 'ATK', note: 'F1、X1、A9 和部分 NANO 接收器可读电量。' },
-  { vendor: 'steelseries', title: 'SteelSeries', note: 'Aerox、Prime 和 Rival 部分型号可读电量和充电状态。' },
-] as const
+const brandFilter = ref<Filter>('all')
+const brandQuery = ref('')
+const brandFilters = { all: '全部', keyboard: '键盘', mouse: '鼠标' }
+const matches = computed(() => findBrands(brandFilter.value, brandQuery.value))
 const { state: update, hasUpdate, progress, requesting, message, run } = useSoftwareUpdate(props.api)
 const taskView = ref<'strip' | 'button'>('strip')
 const positions = { auto: '自动', left: '靠左', right: '靠右', off: '关闭' } as const
@@ -57,8 +53,8 @@ const toggles = {
   ],
   系统托盘: [
     ['tray', '显示托盘图标', '位于系统时钟旁，单击打开窗口，右击可退出'],
-    ['trayNumber', '用电量数字替代图标', '悬停可查看多只鼠标的名称、电量和充电状态'],
-    ['trayEach', '每只鼠标一个图标', '关闭时共用一个图标，显示当前选中鼠标的电量'],
+    ['trayNumber', '用电量数字替代图标', '悬停可查看多台设备的名称、电量和充电状态'],
+    ['trayEach', '每台设备一个图标', '关闭时共用一个图标，显示当前选中设备的电量'],
   ],
   任务栏: [
     ['taskbar', '显示任务栏按钮', '单击按钮可恢复窗口，关闭后从系统托盘打开'],
@@ -87,6 +83,14 @@ function askInstall() {
   error.value = ''
   void run('installUpdate')
 }
+function showPage(target: typeof page.value) {
+  page.value = target
+  if (target === '任务栏') taskView.value = 'strip'
+  draft.value = { ...saved.value }
+  error.value = ''
+  open.value = true
+}
+defineExpose({ showPage, saved })
 function ask() {
   remember.value = false
   error.value = ''
@@ -131,10 +135,10 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
 </script>
 
 <template>
-  <NButton text :disabled="mode === 'unavailable'" @click="page = '外观'; draft = { ...saved }; error = ''; open = true">
+  <NButton text :disabled="mode === 'unavailable'" @click="showPage('外观')">
     <template #icon><NIcon :component="Palette"/></template>主题与样式
   </NButton>
-  <NButton text :disabled="mode === 'unavailable'" @click="page = hasUpdate ? '软件更新' : '常规'; draft = { ...saved }; error = ''; open = true">
+  <NButton text :disabled="mode === 'unavailable'" @click="showPage(hasUpdate ? '软件更新' : '常规')">
     <template #icon><NIcon :component="Settings"/></template>应用设置<span v-if="hasUpdate" class="update-dot">新版</span>
   </NButton>
   <NModal v-model:show="open" preset="card" title="应用设置" size="small" class="preferences" :bordered="false">
@@ -143,23 +147,35 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
     </div>
     <section v-if="page === '关于我们'" class="about">
       <div class="about-title"><img src="../assets/icon.png" alt="" width="40" height="40">
-        <div><h2>Mouse Control</h2><small>Windows 桌面版 · v{{ version }}</small></div>
+        <div><h2>GearPilot · 外设管理</h2><small>Windows 桌面版 · v{{ version }}</small></div>
       </div>
       <dl>
+        <dt>功能</dt><dd>查看键鼠电量，管理鼠标参数、键盘映射、灯光和宏。</dd>
         <dt>本版作者</dt><dd>文可颂</dd>
         <dt>GitHub 主页</dt><dd><a :href="authorURL" target="_blank" rel="noopener noreferrer" @click="visitAuthor">{{ authorURL }}</a></dd>
       </dl>
     </section>
     <DPIPresetSettings v-else-if="page === '常用 DPI'" v-model="draft.dpiPresets" :device="device"/>
-    <div v-else-if="page === '支持的品牌'" class="brand-list" tabindex="0" role="list" aria-label="各品牌支持的型号与功能">
-      <div v-for="b in brands" :key="b.vendor" class="brand-info" role="listitem">
-        <BrandIcon :vendor="b.vendor"/>
-        <div><strong>{{ b.title }}<template v-if="b.title !== vendorNames[b.vendor]"> · {{ vendorNames[b.vendor] }}</template></strong>
-          <span v-if="devices.some(d => d.vendor === b.vendor && d.status === 'online')">已连接</span>
-          <small>{{ b.note }}</small>
+    <section v-else-if="page === '支持的品牌'" class="catalog">
+      <div class="catalog-tools">
+        <div class="modes" role="group" aria-label="按设备类型筛选品牌">
+          <button v-for="(label, key) in brandFilters" :key="key" :aria-pressed="brandFilter === key" @click="brandFilter = key">{{ label }}</button>
         </div>
+        <NInput v-model:value="brandQuery" size="small" clearable placeholder="搜索品牌或型号" :input-props="{ 'aria-label': '搜索品牌或型号' }"/>
       </div>
-    </div>
+      <small>MX 8.3、F75、AK820 Pro 和 G75 V2 可试用板载管理。所需连接方式见各品牌说明。</small>
+      <div :key="brandFilter + brandQuery" class="brand-list" tabindex="0" role="list" aria-label="各品牌支持的型号与功能">
+        <div v-for="b in matches" :key="b.vendor" class="brand-info" role="listitem">
+          <BrandIcon :vendor="b.vendor"/>
+          <div><strong>{{ b.title }}<template v-if="b.title !== vendorNames[b.vendor] && b.vendor !== 'generic'"> · {{ vendorNames[b.vendor] }}</template></strong>
+            <span v-if="devices.some(d => d.vendor === b.vendor && d.status === 'online' && (brandFilter === 'all' || (d.kind ?? 'mouse') === brandFilter) && (b.vendor !== 'generic' || d.connection === '蓝牙'))">已连接</span>
+            <small v-if="brandFilter !== 'mouse' && b.keyboard"><b>键盘</b>{{ b.keyboard }}</small>
+            <small v-if="brandFilter !== 'keyboard' && b.mouse"><b>鼠标</b>{{ b.mouse }}</small>
+          </div>
+        </div>
+        <p v-if="!matches.length" role="status">没有匹配的品牌或型号，请试试其他关键词。</p>
+      </div>
+    </section>
     <div v-else-if="page === '外观'" class="appearance">
       <div class="choices" role="group" aria-label="主题">
         <button v-for="m in modes" :key="m.key" :aria-pressed="m.key === draft.theme" @click="draft.theme = m.key">
@@ -186,7 +202,7 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
     <section v-else-if="page === '软件更新'" class="updates">
       <div class="preference">
         <div class="about-title"><img src="../assets/icon.png" alt="" width="40" height="40">
-          <div><strong>Mouse Control {{ version }}</strong>
+          <div><strong>GearPilot {{ version }}</strong>
             <small>{{ update.format === 'msi' ? 'MSI 安装版' : '免安装版' }} · Windows x64</small>
           </div>
         </div>
@@ -235,8 +251,8 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
           <small>使用主屏底部任务栏的空位。全屏或空间不足时自动隐藏。</small>
         </div>
         <div class="preference">
-          <div>显示全部鼠标<small>并排显示多台设备，悬停查看详情。关闭后只显示选中的鼠标。</small></div>
-          <NSwitch v-model:value="draft.stripAll" :disabled="draft.strip === 'off'" aria-label="显示全部鼠标"/>
+          <div>显示全部设备<small>并排显示多台设备，悬停查看详情。关闭后只显示选中的设备。</small></div>
+          <NSwitch v-model:value="draft.stripAll" :disabled="draft.strip === 'off'" aria-label="显示全部设备"/>
         </div>
         <small class="strip-guide">电量条独立于应用按钮和托盘图标。单击打开窗口，右击可退出。</small>
       </template>
@@ -266,7 +282,7 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
       <div class="dialog-buttons"><NButton size="small" @click="open = false">取消</NButton><NButton size="small" type="primary" :loading="saving" @click="apply()">保存设置</NButton></div>
     </template>
   </NModal>
-  <NModal v-model:show="confirm" preset="card" title="关闭鼠标工具" class="preferences" :bordered="false">
+  <NModal v-model:show="confirm" preset="card" title="关闭 GearPilot" class="preferences" :bordered="false">
     <p>{{ !saved.tray ? '窗口将收起到任务栏。' : !saved.taskbar ? '窗口将收起到系统托盘。' : saved.keepTaskbar ? '收起到托盘后仍保留任务栏按钮。' : '最小化到托盘会隐藏应用按钮，底部电量条仍按设置显示。' }}退出将停止监测。</p>
     <NCheckbox v-model:checked="remember" style="margin-top:16px">记住选择，可在应用设置中更改</NCheckbox>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -305,7 +321,11 @@ select { color:var(--mc-ink); background:var(--mc-rail); border:1px solid var(--
 .sections { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; border-bottom:1px solid var(--mc-line); margin-bottom:12px; }
 .sections button { background:none; color:var(--mc-muted); border:0; padding:4px 2px 10px; font:inherit; cursor:pointer; }
 .sections button[aria-pressed=true] { color:var(--mc-ink); box-shadow:inset 0 -2px var(--mc-accent); }
-.brand-list { max-height:clamp(180px, 100vh - 205px, 540px); overflow-y:auto; scrollbar-gutter:stable; }
+.catalog { display:grid; gap:9px; }
+.catalog-tools { display:grid; grid-template-columns:190px 1fr; gap:14px; align-items:center; }
+.brand-info b { color:var(--mc-accent); margin-right:8px; font-weight:500; }
+.brand-list p { color:var(--mc-muted); padding:32px 0; text-align:center; }
+.brand-list { height:clamp(126px, 100vh - 298px, 400px); overflow-y:auto; scrollbar-gutter:stable; }
 .brand-list:focus-visible { outline:2px solid var(--mc-accent); outline-offset:2px; }
 .brand-info { display:flex; align-items:center; gap:16px; padding:10px 6px; }
 .brand-info + .brand-info { border-top:1px solid var(--mc-line); }

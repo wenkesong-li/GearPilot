@@ -10,7 +10,7 @@ const devices = computed(() => props.devices.filter(d => d.status !== 'identifie
   .sort((a, b) => Number(b.id === props.device?.id) - Number(a.id === props.device?.id)))
 const sample = [{ name: 'GPW2', level: 68, label: '', charging: false }, { name: 'F1 Pro', level: 16, label: '', charging: false }]
 const rows = computed(() => devices.value.length ? devices.value.map(d => ({
-  name: d.name.match(/\((GPW[^)]*)\)$/)?.[1] ?? d.name.split(' · ')[0]!.replace(/^(雷蛇|罗技|迈从|VGN|VXE|ATK|Razer|MCHOSE|Logitech|SteelSeries) (蜻蜓 )?/i, ''),
+  name: d.name.match(/\((GPW[^)]*)\)$/)?.[1] ?? d.name.split(' · ')[0]!.replace(/^(雷蛇|罗技|迈从|VGN|VXE|ATK|Razer|MCHOSE|Logitech|SteelSeries|CHERRY) (蜻蜓 )?/i, '').replace(/ (TKL )?Wireless$/, ''),
   level: d.status === 'online' ? d.battery.percent : null,
   label: d.status === 'online' ? d.battery.level.replace(/^电量/, '') : '',
   charging: d.battery.charging,
@@ -27,7 +27,7 @@ function tone(d: typeof primary.value) {
 <template>
   <div class="preview" :style="{ '--bar-color': tone(primary) }">
     <div class="caption"><span>{{ titles[view] }}预览</span>
-      <small>{{ devices.length ? devices.length + ' 台设备' : '示例电量' }} · {{ view === 'strip' ? (prefs.strip === 'off' ? '已关闭' : '悬停查看详情') : (view === 'tray' ? '时钟旁' : '当前鼠标') }}</small>
+      <small>{{ devices.length ? devices.length + ' 台设备' : '示例电量' }} · {{ view === 'strip' ? (prefs.strip === 'off' ? '已关闭' : '悬停查看详情') : (view === 'tray' ? '时钟旁' : '当前设备') }}</small>
     </div>
     <div class="strip" aria-hidden="true">
       <div class="task" :class="{ quiet: view !== 'button' }">

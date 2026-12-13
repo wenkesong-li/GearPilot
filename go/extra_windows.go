@@ -34,7 +34,7 @@ func extraPathID(path string) (usbID, bool) {
 	}
 	switch key.vid {
 	case 0x1532:
-		return key, !isMousePID(key.pid)
+		return key, !supportedRazerPID(key.pid, true)
 	case mchoseVID:
 		return key, !mchoseUSBSupported(key.vid, key.pid)
 	case 0x5253, 0x41e4, 0x2023, 0x391d, 0x3554, 0x373b, 0x372e, 0x9981, 0x25a7:

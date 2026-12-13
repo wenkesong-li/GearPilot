@@ -1,4 +1,4 @@
-module razerbattery
+module gearpilot
 
 go 1.23
 

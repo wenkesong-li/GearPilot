@@ -1,4 +1,4 @@
-鼠标工具 1.4.2 第三方许可
+GearPilot 6.0.0 第三方许可
 
 Vue
 ============================================================
@@ -1319,7 +1319,7 @@ https://github.com/openrazer/openrazer/tree/d2ef6275b0a4b8accc30df10993dd0c2ed7f
 Logitech receiver list
 https://github.com/pwr-Solaar/Solaar/blob/e7304c4c451cc9bb4f206a914844525e67856a28/lib/logitech_receiver/base_usb.py
 
-Mouse Control 5.2.0 protocol references
+GearPilot protocol references
 The following projects provided public device IDs, report descriptions and
 hardware observations. These references do not grant a license to their code.
 
@@ -1361,6 +1361,54 @@ https://github.com/battery-hub/battery-hub/tree/main/src/main/hid/drivers
 https://github.com/wushuai0802/myfinder-device-battery/tree/main/engine/providers
 https://github.com/OpenMouse-Project/mouse-protocol
 The ATK, VGN and VXE labels in the application are typeset text.
+
+CHERRY 无线键盘电量读取和 MX 8.3 TKL 管理（6.0.0）
+本程序使用 Go 独立实现设备通信。以下资料用于核对设备标识、接口限制、布局与配置字段。程序和安装包不包含厂商软件、配置资源、键盘图片或下列项目的代码。
+CHERRY MX 8.3 TKL 无线键盘官方手册（Fn 组合键、三组配置、灯效和恢复操作）
+https://file.cherry.cn/keypads/MX8-3-wl.pdf
+CHERRY Utility Software 3.12（核对 MX 8.3 TKL Dongle 设备定义、美式键位、映射与宏格式）
+https://www.cherry.de/en-gb/product/mx-8-3-tkl-wireless/downloads
+cherry-utility-linux（EVision 灯光、配置表和回报率字段，设备定义的交叉核对）
+https://github.com/0n113/cherry-utility-linux/blob/4c6cd683bee172bd08336022acade8e17c9ce48b/docs/evision-devices.md
+PeriHub（EVision 报告帧、能力读取和协议版本差异）
+https://github.com/hex-dump/perihub/blob/main/docs/protocols/evision.md
+CHERRY Utility 官方支持列表
+https://www.cherry.cn/support.html
+PeripheralBattery（MX 10.1 电量报告、校验和与充电状态）
+https://github.com/wyixiang/PeripheralBattery/blob/9f2f71efcd37f74e56c31a98e5f254a230408888/docs/protocols.md
+MX8.2ctl（MX 8.2 Xaga 接收器与电量查询）
+https://github.com/justfaked/MX8.2ctl/tree/f2eb005ce6f86fd1c853dc376c8308fa4509ebe5/mx82ctl
+BatteryTool（MX 2.0S、MX 3.0S 标识与电量协议）
+https://github.com/1gcat/BatteryTool/blob/cd7dc1ad2efe1c3affba8bb781e5a18d001c4c94/BatteryTool.Core/BatteryProtocol.cs
+
+75% 键盘板载设置（6.0.0）
+以下项目和资料用于核对硬件标识、按键索引、报告字段、宏格式与连接限制。GearPilot 的 Windows 通信和界面按本项目接口实现。
+AULA F75 — vinicenter/aula-f75-webdriver，USB 报告、矩阵索引、灯效和宏
+https://github.com/vinicenter/aula-f75-webdriver
+SibteProf/keylux — F75 有线灯光配置块校验
+https://github.com/SibteProf/keylux/blob/main/docs/PROTOCOL.md
+AJAZZ AK820 Pro — igordev96/AJAZZ-AK820-Pro-Driver (MIT)，接收器初始化、按键与 Fn 保留位置
+https://github.com/igordev96/AJAZZ-AK820-Pro-Driver
+TheJenos — AK820 Pro 协议说明，2.4 GHz 报告与宏格式
+https://gist.github.com/TheJenos/9d5116a1dd6896388b4fb6f5fbf66ce7
+MCHOSE G75 V2 — M HUB 官方说明及 open-he-mchose/docs (CC BY-SA 4.0) 型号信息、GLW 报文和板载数据格式。该项目的实测记录主要来自 Jet75-II。
+https://support.mchose.store/hc/en-us/articles/49078340935700-Getting-Started-with-MCHOSE-M-HUB
+https://github.com/open-he-mchose/docs/tree/main/protocols/glw
+https://github.com/open-he-mchose/docs/blob/main/data/devices.json
+https://creativecommons.org/licenses/by-sa/4.0/
+
+多品牌键鼠电量协议与设备标识（6.0.0）
+GearPilot 的 Go 实现参考下列公开的协议说明、报文、接口和型号表。品牌名称用于标识兼容设备。
+HaloBattery — 多品牌接收器报文、设备实测和固件限制
+https://github.com/HeyOkay/HaloBattery/blob/3c325277767f73c5fe8ed639d0428bb901940454/docs/protocols.md
+Wireless Device Battery Monitor — 多品牌键鼠协议和接口适配
+https://github.com/ferloom/Wireless-Device-Battery-Monitor/tree/904ebad879192a3b506772aec81640d40db61de5/src/drivers
+Solaar — Logitech HID++ 设备类型与电量功能
+https://github.com/pwr-Solaar/Solaar/blob/master/lib/logitech_receiver/hidpp20.py
+OpenRazer — 雷蛇键盘 USB 标识和电量接口
+https://github.com/openrazer/openrazer/blob/master/driver/razerkbd_driver.c
+rigstats — Windows 蓝牙设备电量属性
+https://github.com/dvalfrid/rigstats/blob/main/docs/control-architecture.md
 
 上游项目与界面参考
 本桌面版基于 Vex9th/mouse-control，沿用了其 Windows HID 通信、设备支持、CLI 和桌面界面的基础实现。

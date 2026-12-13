@@ -1,4 +1,6 @@
 import { vendorNames } from './types'
+import { isBoardDevice, type BoardCommand, type BoardReply } from './board75'
+import { isKeyboardState, type KeyboardCommand, type KeyboardState } from './keyboard'
 import type { ProfileValues, MouseProfile, ProfileAction, ShellCommand, Preferences, MouseAPI, MouseDevice, MouseRequest, Mutation, Snapshot } from './types'
 interface NativeHost { events: EventTarget; submit: (request: MouseRequest) => Promise<boolean> }
 interface Pending { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
@@ -13,6 +15,11 @@ function isDevice(value: unknown): value is MouseDevice {
   if (!object(value) || !strings(value, ['id', 'name', 'connection']) || !object(value.battery) || !object(value.dpi) || !object(value.rate) || !object(value.capabilities)) return false
   const b = value.battery, d = value.dpi, r = value.rate, c = value.capabilities
   return typeof value.vendor === 'string' && Object.prototype.hasOwnProperty.call(vendorNames, value.vendor)
+    && (value.board === undefined || isBoardDevice(value as Partial<MouseDevice>))
+    && (value.kind === 'keyboard'
+      ? c.dpiReadOnly === true && c.rateReadOnly === true && d.x === null && d.y === null && r.hz === null
+        && Array.isArray(c.dpiRanges) && !c.dpiRanges.length && Array.isArray(c.pollRates) && !c.pollRates.length && !c.controlMode
+      : value.vendor !== 'cherry' && (value.kind === undefined || value.kind === 'mouse'))
     && ['online', 'unavailable', 'identified'].includes(String(value.status))
     && (c.dpiStages === undefined || (Array.isArray(c.dpiStages) && c.dpiStages.length <= 6 && c.dpiStages.every(d => integer(d, 100, 26000))))
     && (c.controlMode === undefined || c.controlMode === 'host' || c.controlMode === 'onboard')
@@ -49,8 +56,8 @@ export class NativeMouseAPI implements MouseAPI {
     if (typeof detail.error === 'string' && detail.error) pending.reject(new Error(detail.error))
     else pending.resolve(detail.result)
   }
-  private request(body: Omit<MouseRequest, 'id'> & { profile?: ProfileValues & { note?: string }; preferences?: Preferences; deviceId?: string; x?: number; y?: number; rate?: number }): Promise<unknown> {
-    if (this.closed) return Promise.reject(new Error('鼠标连接已关闭。'))
+  private request(body: Omit<MouseRequest, 'id'> & { board?: BoardCommand; keyboard?: KeyboardCommand; profile?: ProfileValues & { note?: string }; preferences?: Preferences; deviceId?: string; x?: number; y?: number; rate?: number }): Promise<unknown> {
+    if (this.closed) return Promise.reject(new Error('设备连接已关闭。'))
     const id = `${Date.now().toString(36)}-${++sequence}`
     return new Promise((resolve, reject) => {
       const fail = (error: unknown): void => {
@@ -66,6 +73,19 @@ export class NativeMouseAPI implements MouseAPI {
         void Promise.resolve(this.host.submit({ ...body, id } as MouseRequest)).then(accepted => { if (!accepted) fail(new Error('本机服务未接受请求，请稍后重试。')) }, fail)
       } catch (error) { fail(error) }
     })
+  }
+  async onboard(deviceId: string, board: BoardCommand): Promise<BoardReply> {
+    const result = await this.request({ action: 'onboard', deviceId, board })
+    if (!object(result) || typeof result.revision !== 'string' || !/^[a-f0-9]{64}$/.test(result.revision)
+      || typeof result.message !== 'string' || typeof result.verified !== 'boolean'
+      || result.applied !== !!board.revision || (board.revision && result.revision !== board.revision)
+      || (!result.applied && result.verified)) throw new Error('键盘设置结果无法确认，请检查设备。')
+    return { revision: result.revision, message: result.message, applied: result.applied, verified: result.verified }
+  }
+  async keyboard(deviceId: string, keyboard: KeyboardCommand): Promise<KeyboardState> {
+    const result = await this.request({action:'keyboard', deviceId, keyboard})
+    if (!isKeyboardState(result)) throw new Error('无法确认板载配置，请重新读取。')
+    return result
   }
   async history(deviceId: string, action: ProfileAction, values?: ProfileValues, note?: string): Promise<MouseProfile[]> {
     const profile = values && { x: values.x, y: values.y, rate: values.rate, note }
@@ -109,12 +129,12 @@ export class NativeMouseAPI implements MouseAPI {
   dispose(): void {
     this.closed = true
     this.host.events.removeEventListener('mouse:response', this.response)
-    for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new Error('鼠标连接已关闭。')) }
+    for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new Error('设备连接已关闭。')) }
     this.pending.clear()
   }
 }
 export class UnavailableMouseAPI implements MouseAPI {
-  private unavailable(): never { throw new Error('当前页面未连接本机鼠标服务，请使用 Windows 桌面程序打开。') }
+  private unavailable(): never { throw new Error('当前页面未连接本机设备服务，请使用 Windows 桌面程序打开。') }
   async scan(): Promise<Snapshot> { return this.unavailable() }
   async setDPI(): Promise<Mutation> { return this.unavailable() }
   async setRate(): Promise<Mutation> { return this.unavailable() }

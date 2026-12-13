@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import ProfileHistory from './components/ProfileHistory.vue'
+import KeyboardPanel from './components/KeyboardPanel.vue'
 import BrandIcon from './components/BrandIcon.vue'
 import DesktopSettings from './components/DesktopSettings.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { darkTheme, useOsTheme, zhCN, NButton, NCard, NCheckbox, NConfigProvider, NGlobalStyle, NIcon, NInput, NModal, NPagination, NRadioButton, NRadioGroup, NSwitch, NTag, NText } from 'naive-ui'
-import { AlertCircle, ChevronDown, Check, Link, Adjustments, Activity, InfoCircle, Mouse, Refresh } from '@vicons/tabler'
+import { AlertCircle, ChevronDown, Check, Link, Adjustments, Activity, InfoCircle, Keyboard, Mouse, Refresh } from '@vicons/tabler'
 import type { MouseDevice, MouseAPI, ProfileValues, Appearance } from './types'
 import { vendorNames } from './types'
 import { isSnapshot } from './api'
 import { createWorkspace } from './workspace'
+import { useDeviceTabs } from './deviceTabs'
 import { createSettingsDraft } from './drafts'
 import { batteryDisplay, dpiPresets, formatDPIRanges, shortName, statusLabel, timeLabel, validateDPIInput, validateRateInput } from './model'
 import DPIPresets from './components/DPIPresets.vue'
@@ -33,14 +35,34 @@ onMounted(() => {
 const props = defineProps<{ api: MouseAPI; mode: 'native' | 'demo' | 'unavailable' }>()
 const workspace = createWorkspace(props.api), state = workspace.state
 const selected = computed(() => workspace.selected())
+const settings = ref<InstanceType<typeof DesktopSettings>>()
 const devices = computed(() => state.snapshot?.devices ?? [])
 const battery = computed(() => selected.value ? batteryDisplay(selected.value.battery) : null)
 const autoRefresh = ref(true)
 const expanded = ref(true)
+const tabLabels = { all: '全部', mouse: '鼠标', keyboard: '键盘' }
+const { activeTab, groups, visibleDevices, selectTab } = useDeviceTabs(devices, selected, workspace.select)
+const currentType = computed(() => selected.value ? selected.value.kind ?? 'mouse' : activeTab.value)
+const keyboard = computed(() => currentType.value === 'keyboard')
+const deviceList = ref<HTMLElement>()
+watch([activeTab, expanded], () => {
+  if (expanded.value) deviceList.value?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
+}, { flush: 'post' })
+function navigateTabs(event: KeyboardEvent) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+  const buttons = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('button:enabled'))
+  const index = buttons.indexOf(event.target as HTMLButtonElement)
+  if (index < 0) return
+  event.preventDefault()
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+    : (index + (event.key === 'ArrowLeft' ? -1 : 1) + buttons.length) % buttons.length
+  buttons[next]?.focus()
+  buttons[next]?.click()
+}
 const syncOpen = ref(false)
 const peers = ref<string[]>([])
 const syncing = computed(() => peers.value.length > 0)
-const candidates = computed(() => devices.value.filter(d => d.id !== state.selectedId))
+const candidates = computed(() => groups.value.mouse.filter(d => d.id !== state.selectedId))
 const deviceLabels = computed(() => {
   const labels = new Map<string, string>()
   for (const d of devices.value) {
@@ -105,8 +127,6 @@ function updateY(value: string): void { dpiY.value = value; editDPI() }
 function updateLinked(value: boolean): void { linked.value = value; editDPI() }
 function updateRate(value: string | number): void { if (typeof value === 'number') { rateValue.value = value; editRate() } }
 
-function chooseDevice(id: string): void { workspace.select(id) }
-
 const viewerOpen = ref(false), viewerTitle = ref(''), viewerPages = ref<string[]>(['']), viewerPage = ref(1)
 function showText(title: string, text: string): void {
   viewerTitle.value = title
@@ -166,36 +186,44 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:snapshot', receiveSnap
     <NGlobalStyle/>
     <main class="app-frame" :aria-busy="busy" :data-selected-id="state.selectedId" :data-state="selected ? 'ready' : busy ? 'loading' : mode === 'unavailable' ? 'unavailable' : 'empty'">
       <aside class="rail">
-        <div class="brand"><img src="./assets/icon.png" width="26" height="26" alt=""><strong>Mouse Control</strong></div>
-        <button class="rail-title" :aria-expanded="expanded" aria-controls="device-list" @click="expanded = !expanded">
-          我的设备 <span>{{ devices.length }}</span><NIcon :component="ChevronDown" :size="16"/>
+        <div class="brand"><img src="./assets/icon.png" width="29" height="29" alt=""><strong>GearPilot</strong></div>
+        <button class="rail-title" :aria-expanded="expanded" aria-controls="device-nav" @click="expanded = !expanded">
+          我的设备 <span v-if="!expanded">{{ devices.length }}</span><NIcon :component="ChevronDown" :size="16"/>
         </button>
-        <nav v-show="expanded" id="device-list" aria-label="选择鼠标">
-          <button v-for="d in devices" :key="d.id" class="device-link" :disabled="busy" :aria-pressed="state.selectedId === d.id"
-            :title="d.name + ' · ' + d.connection" @click="chooseDevice(d.id)">
-            <BrandIcon :vendor="d.vendor"/>
-            <span class="device-copy"><strong class="ellipsis">{{ label(d) }}</strong>
-              <small>{{ vendorNames[d.vendor] }} · {{ state.stale ? '待读取' : statusLabel(d) }}</small>
-            </span>
-          </button>
-          <span v-if="!devices.length" class="rail-hint">{{ busy ? '正在查找…' : '暂无设备' }}</span>
+        <nav v-show="expanded" id="device-nav" aria-label="选择设备">
+          <div class="device-tabs" role="tablist" aria-label="设备类型" @keydown="navigateTabs">
+            <button v-for="(name, tab) in tabLabels" :key="tab" :id="'device-tab-' + tab" role="tab"
+              :aria-selected="tab === activeTab" :tabindex="tab === activeTab ? 0 : -1" aria-controls="device-list"
+              :disabled="busy || (tab !== 'all' && tab !== activeTab && !groups[tab].length)"
+              @click="selectTab(tab)">{{ name }}<span>{{ groups[tab].length }}</span></button>
+          </div>
+          <div id="device-list" ref="deviceList" role="tabpanel" :aria-labelledby="'device-tab-' + activeTab">
+            <button v-for="d in visibleDevices" :key="d.id" class="device-link" :disabled="busy" :aria-pressed="state.selectedId === d.id"
+              :title="d.name + ' · ' + d.connection" @click="workspace.select(d.id)">
+              <BrandIcon :vendor="d.vendor"/>
+              <span class="device-copy"><strong class="ellipsis">{{ label(d) }}</strong>
+                <small>{{ d.kind === 'keyboard' ? vendorNames[d.vendor] + '键盘' : vendorNames[d.vendor] }} · {{ state.stale ? '待读取' : d.kind === 'keyboard' && d.battery.percent != null ? d.battery.percent + '%' : statusLabel(d) }}</small>
+              </span>
+            </button>
+            <span v-if="!visibleDevices.length" class="rail-hint">{{ busy ? '正在查找…' : activeTab === 'all' ? '暂无设备' : '暂无' + tabLabels[activeTab] }}</span>
+          </div>
         </nav>
         <div class="rail-footer">
-          <div class="sync-entry">
+          <div v-if="!keyboard" class="sync-entry">
             <NButton text :disabled="busy || !selected" @click="syncOpen = true">
               <template #icon><NIcon :component="Link"/></template>{{ syncing ? '同步 · ' + (peers.length + 1) + ' 台' : '多设备同步' }}
             </NButton>
             <NSwitch v-if="syncing" size="small" aria-label="关闭多设备同步" :disabled="busy" :value="true" @update:value="peers = []"/>
           </div>
-          <DesktopSettings :device="selected ?? undefined" :pending="!!draftsPending || busy" @appearance="appearance = $event" @presets="customDPI = $event" :api="api" :mode="mode" :devices="devices" @refresh="autoRefresh = $event" @error="state.error = $event"/>
+          <DesktopSettings ref="settings" :device="selected ?? undefined" :pending="!!draftsPending || busy" @appearance="appearance = $event" @presets="customDPI = $event" :api="api" :mode="mode" :devices="devices" @refresh="autoRefresh = $event" @error="state.error = $event"/>
         </div>
       </aside>
       <header class="toolbar">
-        <NIcon :component="Mouse" :size="17"/> 设备 <span class="slash">/</span>
+        <NIcon :component="keyboard ? Keyboard : Mouse" :size="17"/> {{ currentType === 'all' ? '设备' : tabLabels[currentType] }} <span class="slash">/</span>
         <strong>{{ selected ? vendorNames[selected.vendor] : '概览' }}</strong>
         <NTag v-if="mode === 'demo'" size="small">演示</NTag>
         <div class="toolbar-spacer"/>
-        <ProfileHistory v-if="selected" v-model:open="historyOpen" :api="api" :device="selected" :busy="busy"
+        <ProfileHistory v-if="selected && !keyboard" v-model:open="historyOpen" :api="api" :device="selected" :busy="busy"
           :stale="state.stale" :dirty="draftsPending" :restore="restoreProfile"/>
         <NButton text :disabled="!selected" @click="detailsOpen = true"><template #icon><NIcon :component="InfoCircle" :size="16"/></template>设备详情</NButton>
         <NButton text :loading="state.busy === 'scan'" :disabled="busy || mode === 'unavailable'" @click="workspace.scan"><template #icon><NIcon :component="Refresh" :size="16"/></template>刷新</NButton>
@@ -207,16 +235,22 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:snapshot', receiveSnap
             <NButton v-if="selected.capabilities.controlMode" size="tiny" secondary type="primary" :disabled="noWrite" @click="modePrompt = true">{{ onboard ? '板载模式' : '主机模式' }} · 切换</NButton>
           </div>
         </div></div>
-        <div class="summary-battery">
+        <div v-if="selected.board && !selected.capabilities.battery" class="summary-battery">
+          <NText strong>板载管理</NText>
+          <NText depth="3" class="secondary-text">选择下方按键开始编辑</NText>
+        </div>
+        <div v-else class="summary-battery">
           <div class="battery-heading"><NText depth="3" class="secondary-text">剩余电量</NText><NText class="battery-value">{{ selected.capabilities.battery && battery?.hasValue ? battery.value : '未知' }}<span v-if="selected.capabilities.battery && battery?.hasValue">{{ battery.unit }}</span></NText></div>
           <div v-if="selected.battery.percent !== null" class="meter" :class="{ low: battery?.low, charging: selected.battery.charging }" aria-hidden="true"><div :style="{ width: selected.battery.percent + '%' }"/></div>
           <NButton v-if="batteryIssue" text type="warning" size="tiny" class="single-line-button" @click="showText('电量信息', batteryIssue)"><span class="ellipsis">{{ batteryIssue }}</span><template #icon><NIcon :component="AlertCircle"/></template></NButton>
           <NText v-else depth="3" class="secondary-text ellipsis">{{ battery?.detail || '设备未提供电量信息' }}</NText>
         </div>
       </NCard>
-      <NCard v-else class="device-summary no-device-summary" content-class="summary-content" content-style="padding: var(--summary-padding)" size="small" :bordered="false" role="status"><NIcon :component="Mouse" :size="28"/><NText>{{ busy ? '正在查找鼠标…' : state.selectedId ? '所选鼠标已断开，设备选择已保留' : '未发现可用鼠标' }}</NText></NCard>
+      <NCard v-else class="device-summary no-device-summary" content-class="summary-content" content-style="padding: var(--summary-padding)" size="small" :bordered="false" role="status"><NIcon :component="keyboard ? Keyboard : Mouse" :size="28"/><NText>{{ busy ? '正在查找设备…' : state.selectedId ? '所选设备已断开，设备选择已保留' : '未发现可用设备' }}</NText></NCard>
 
-      <div v-if="selected" class="settings-grid">
+      <KeyboardPanel v-if="selected && keyboard" :key="selected.id" :api="api" :device="selected" :stale="state.stale" :prefs="settings?.saved"
+        @open="settings?.showPage($event)"/>
+      <div v-else-if="selected" class="settings-grid">
         <NCard class="control-panel" content-class="control-panel-content" content-style="padding: var(--control-padding)" size="small" :bordered="false">
           <div class="panel-heading"><div class="panel-title"><h2><NIcon :component="Adjustments"/>灵敏度</h2><NText depth="3" class="secondary-text">控制指针移动速度</NText></div><div class="reading"><span class="sr-only">当前</span><NText class="readout" :class="{ 'split-readout': selected.dpi.y !== null && selected.dpi.y !== selected.dpi.x }">{{ selected.dpi.error ? '—' : selected.dpi.x?.toLocaleString('zh-CN') ?? '—' }}<span v-if="!selected.dpi.error && selected.dpi.y !== null && selected.dpi.y !== selected.dpi.x"> / {{ selected.dpi.y.toLocaleString('zh-CN') }}</span></NText><NText depth="3" class="secondary-text">DPI</NText></div></div>
           <form class="control-form" @submit.prevent="applyDPI">
@@ -248,9 +282,9 @@ onBeforeUnmount(() => { window.removeEventListener('mouse:snapshot', receiveSnap
         </NCard>
       </div>
       <NCard v-else class="empty-panel" content-class="empty-panel-content" content-style="padding: 16px" size="small" :bordered="false" role="status">
-        <NIcon :component="mode === 'unavailable' ? AlertCircle : Mouse" :size="32"/>
-        <h2>{{ mode === 'unavailable' ? '请运行 Windows 桌面程序' : state.selectedId ? '等待原来的鼠标重新连接' : busy ? '正在检查设备连接' : '连接鼠标后刷新' }}</h2>
-        <NText depth="3">{{ mode === 'unavailable' ? '此页面没有连接本机服务。' : state.selectedId ? '也可从顶部明确选择另一只鼠标。' : '支持可访问的 USB、无线接收器与蓝牙鼠标。' }}</NText>
+        <NIcon :component="mode === 'unavailable' ? AlertCircle : keyboard ? Keyboard : Mouse" :size="32"/>
+        <h2>{{ mode === 'unavailable' ? '请运行 Windows 桌面程序' : state.selectedId ? '等待原设备重新连接' : busy ? '正在检查设备连接' : '连接设备后刷新' }}</h2>
+        <NText depth="3">{{ mode === 'unavailable' ? '此页面没有连接本机服务。' : state.selectedId ? '也可在左侧选择其他设备。' : '可在「应用设置」中查看支持的键盘和鼠标。' }}</NText>
         <NButton v-if="mode !== 'unavailable'" size="small" :disabled="busy" @click="workspace.scan"><template #icon><NIcon :component="Refresh"/></template>重新查找</NButton>
       </NCard>
       <footer class="status-bar" :role="state.error ? 'alert' : 'status'">

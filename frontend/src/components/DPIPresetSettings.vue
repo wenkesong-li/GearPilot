@@ -11,6 +11,8 @@ const values = computed(() => custom.value ?? defaultDPIValues)
 const input = ref('')
 const hint = computed(() => {
   const c = props.device?.capabilities
+  if (props.device?.kind === 'keyboard') return '此列表用于鼠标。保存后，切换到鼠标即可查看支持的快捷档位。'
+  if (c?.controlMode === 'onboard' && c.dpiReadOnly) return '当前鼠标使用板载模式。切换到主机模式后可用常用 DPI。'
   if (c?.dpiStages || c?.controlMode === 'onboard') return '当前鼠标使用设备自带档位，此列表仅用于其他支持自定义 DPI 的鼠标。'
   return '所有鼠标共用此列表。主页只显示当前设备支持的数值，不会更改鼠标 DPI。'
 })
@@ -24,7 +26,7 @@ const issue = computed(() => {
 })
 const unsupported = computed(() => {
   const c = props.device?.capabilities
-  return input.value && c && !c.dpiStages && c.controlMode !== 'onboard' && !inDPIRanges(Number(input.value), c.dpiRanges)
+  return input.value && props.device?.kind !== 'keyboard' && c && !c.dpiStages && c.controlMode !== 'onboard' && !inDPIRanges(Number(input.value), c.dpiRanges)
 })
 function add() {
   if (!input.value || issue.value) return

@@ -40,6 +40,7 @@ export function batteryDisplay(b: MouseDevice['battery']): { value: string; unit
   return { value: b.level || (b.voltageMV !== null ? String(b.voltageMV) : '未知'), unit: !b.level && b.voltageMV !== null ? 'mV' : '', detail: [b.level && b.voltageMV !== null ? `${b.voltageMV} mV` : '', b.chargeText || '未提供精确百分比'].filter(Boolean).join(' · '), low: b.level === '低' || b.level === '极低', hasValue: !!b.level || b.voltageMV !== null }
 }
 export function shortName(d: MouseDevice): string {
+  if (d.kind === 'keyboard') return d.name.replace(/^(CHERRY|Logitech|Logi|Razer|MCHOSE|罗技|雷蛇|迈从|赛睿) /i, '').replace(/ Wireless$/, '')
   return d.name.replace(/^(Razer |Logitech |Logi |MCHOSE |SteelSeries |VGN |VXE |ATK |赛睿\s*|雷蛇\s*|罗技\s*|迈从\s*)/i, '')
 }
 export function statusLabel(d: MouseDevice): string {

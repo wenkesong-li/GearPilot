@@ -16,8 +16,8 @@ def main():
         [sys.executable, "scripts/release-package.py", "version"], cwd=root, text=True
     ).strip()
     wix = Path(os.environ.get("WIX", ".")) / "bin"
-    obj = dist / "MouseControl.wixobj"
-    target = dist / f"MouseControl-{version}-windows-x64.msi"
+    obj = dist / "GearPilot.wixobj"
+    target = dist / f"GearPilot-{version}-windows-x64.msi"
     candle = shutil.which("candle.exe") or wix / "candle.exe"
     light = shutil.which("light.exe") or wix / "light.exe"
     if not Path(candle).is_file() or not Path(light).is_file():
@@ -35,7 +35,7 @@ def main():
             package.extractall(tools)
         candle, light = tools / "candle.exe", tools / "light.exe"
     subprocess.run([candle, "-nologo", "-arch", "x64", "-dVersion=" + version.split("-")[0],
-                    "-out", obj, "installer/MouseControl.wxs"], check=True, cwd=root)
+                    "-out", obj, "installer/GearPilot.wxs"], check=True, cwd=root)
     subprocess.run([light, "-nologo", "-ext", "WixUIExtension", "-cultures:zh-cn",
                     "-out", target, obj], check=True, cwd=root)
     print(target)

@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-var portableFiles = []string{"GUI_USAGE.txt", "THIRD_PARTY_NOTICES.txt", "MouseControl.exe"}
+var portableFiles = []string{"GUI_USAGE.txt", "THIRD_PARTY_NOTICES.txt", "GearPilot.exe"}
 
 func portableContents(data []byte, v string) (map[string][]byte, error) {
 	invalid := errors.New("免安装包内容不符合预期")
@@ -22,9 +22,15 @@ func portableContents(data []byte, v string) (map[string][]byte, error) {
 		return nil, invalid
 	}
 	files := map[string][]byte{}
+	product := releaseProduct(v)
 	left := int64(maxUpdateSize)
 	for _, f := range z.File {
-		name, ok := strings.CutPrefix(f.Name, "MouseControl-"+v+"/")
+		name, ok := strings.CutPrefix(f.Name, product+"-"+v+"/")
+		if name == product+".exe" {
+			name = "GearPilot.exe"
+		} else if name == "GearPilot.exe" {
+			return nil, invalid
+		}
 		if !ok || !f.Mode().IsRegular() || f.UncompressedSize64 > uint64(left) || files[name] != nil {
 			return nil, invalid
 		}
@@ -49,7 +55,7 @@ func portableContents(data []byte, v string) (map[string][]byte, error) {
 		left -= int64(len(content))
 		files[name] = content
 	}
-	if !bytes.HasPrefix(files["MouseControl.exe"], []byte("MZ")) {
+	if !bytes.HasPrefix(files["GearPilot.exe"], []byte("MZ")) {
 		return nil, invalid
 	}
 	return files, nil
@@ -88,7 +94,7 @@ func replacePortable(exe string, files map[string][]byte, launch func(string) er
 	var targets []string
 	for _, name := range portableFiles {
 		target := name
-		if name == "MouseControl.exe" {
+		if name == "GearPilot.exe" {
 			target = filepath.Base(exe)
 		}
 		st, err := os.Lstat(filepath.Join(dir, target))
@@ -99,7 +105,7 @@ func replacePortable(exe string, files map[string][]byte, launch func(string) er
 			return err
 		}
 		// 独立 EXE 可能放在含有其他程序说明文件的目录中。
-		if err == nil && name != "MouseControl.exe" {
+		if err == nil && name != "GearPilot.exe" {
 			if st.Size() > maxUpdateSize {
 				continue
 			}
@@ -107,7 +113,7 @@ func replacePortable(exe string, files map[string][]byte, launch func(string) er
 			if readErr != nil {
 				return readErr
 			}
-			if !bytes.HasPrefix(previous, []byte("Mouse Control ")) && !bytes.HasPrefix(previous, []byte("鼠标工具 ")) {
+			if !bytes.HasPrefix(previous, []byte("GearPilot ")) && !bytes.HasPrefix(previous, []byte("Mouse Control ")) && !bytes.HasPrefix(previous, []byte("鼠标工具 ")) {
 				continue
 			}
 		}

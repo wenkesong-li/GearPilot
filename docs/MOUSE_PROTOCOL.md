@@ -1,4 +1,6 @@
-# 雷蛇 USB 鼠标协议 · 5.0.0
+# 雷蛇 USB 鼠标协议 · 6.0.0
+
+本页统计鼠标和鼠标接收器。BlackWidow、DeathStalker 等无线键盘使用独立的[电量目录](../go/power_catalog.go)，匹配条件见[兼容性表](COMPATIBILITY.md)。鼠标参数写入权限不适用于键盘。
 
 [能力目录](../go/mouse_catalog.go)与[设备名称和电量目录](../go/catalog.go)共收录 **127 个鼠标或接收器 PID**。其中 76 个有电量查询，112 个有 DPI 读取（108 个可写），111 个有回报率接口。多数条目由 [OpenRazer](https://github.com/openrazer/openrazer/tree/d2ef6275b0a4b8accc30df10993dd0c2ed7f26dd) 核对，新增型号还参考 [OpenSnek](https://github.com/gh123man/OpenSnek/tree/ab9fbc2/OpenSnek/Sources) 与 [MyFinder](https://github.com/wushuai0802/myfinder-device-battery/blob/main/engine/providers/razer_profiles.py)。本轮在 `00C1` 上验证了电量、充电、DPI 和回报率读取。各 PID 的连接方式及验证程度不同。
 

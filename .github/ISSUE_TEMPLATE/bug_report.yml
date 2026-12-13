@@ -1,5 +1,5 @@
 name: 问题反馈 / Bug report
-description: 反馈鼠标识别、读取、设置或界面问题。
+description: 反馈 GearPilot 键鼠识别、读取、设置或界面问题。
 title: "[问题] "
 body:
   - type: markdown
@@ -10,9 +10,9 @@ body:
   - type: input
     id: device_model
     attributes:
-      label: 鼠标型号 / Mouse model
-      description: 请填写品牌和完整商品型号，不需要序列号。
-      placeholder: 例如迈从 A7 Pro、罗技 GPW5 或 VGN 蜻蜓 F2 Master+
+      label: 设备型号 / Device model
+      description: 请填写品牌和完整商品型号，如已知，请注明布局和固件版本。无需提供序列号。
+      placeholder: 例如狼蛛 F75、黑爵 AK820 Pro、迈从 G75 V2 或罗技 GPW2
     validations:
       required: true
   - type: input
@@ -34,16 +34,16 @@ body:
     attributes:
       label: 程序版本与 Windows 版本 / Versions
       description: 填写正在使用的程序版本及 Windows 版本。
-      placeholder: Mouse Control 5.2.1 / Windows 11 x64
+      placeholder: GearPilot 6.0.0 / Windows 11 x64
     validations:
       required: true
   - type: textarea
     id: reproduction
     attributes:
       label: 复现步骤 / Steps to reproduce
-      description: 从打开程序开始，说明做了哪些操作、问题是否每次都出现。
+      description: 说明操作顺序、是否每次出现，以及问题是否发生在休眠唤醒或切换连接后。请勿粘贴宏内容。
       placeholder: |
-        1. 连接鼠标并打开程序
+        1. 连接键盘或鼠标并打开程序
         2. …
         3. …
     validations:

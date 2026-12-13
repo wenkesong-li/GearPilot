@@ -1,7 +1,8 @@
 {
-  "name": "mouse-control-ui",
+  "name": "gearpilot-ui",
   "private": true,
-  "version": "5.2.1",
+  "description": "GearPilot · Windows 键鼠外设管理，支持电量监测、鼠标参数和键盘板载配置。",
+  "version": "6.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",

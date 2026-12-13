@@ -123,7 +123,7 @@ func parseDPI(s string) (dpiValue, error) {
 }
 
 func printHelp(w io.Writer) {
-	fmt.Fprintf(w, `鼠标工具 · RazerBattery %s
+	fmt.Fprintf(w, `GearPilot · RazerBattery %s
 
 用法
   RazerBattery.exe                    打开交互菜单（输出重定向时查询一次）
@@ -152,7 +152,7 @@ USB、无线接收器与可访问的蓝牙接口依型号而定，不代表全�
 }
 
 func printReport(w io.Writer, rows []deviceResult, at time.Time) {
-	fmt.Fprintf(w, "\n  鼠标工具  ·  RazerBattery %s\n  %s\n  %s\n", version, at.Format("2006-01-02 15:04:05"), strings.Repeat("─", 52))
+	fmt.Fprintf(w, "\n  GearPilot  ·  RazerBattery %s\n  %s\n  %s\n", version, at.Format("2006-01-02 15:04:05"), strings.Repeat("─", 52))
 	if len(rows) == 0 {
 		fmt.Fprintln(w, "\n  未发现支持的鼠标。\n  请检查 USB、无线接收器或蓝牙连接，并确认鼠标已开启。")
 	}

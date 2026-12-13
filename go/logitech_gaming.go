@@ -73,14 +73,14 @@ func (t logitechLongTransport) Exchange(q []byte, match func([]byte) bool, timeo
 	return t.hidppTransport.Exchange(q, match, timeout)
 }
 
-func probeLogitechEndpoint(t hidppTransport, pid uint16, address byte) (*logitechMouse, error) {
+func probeLogitechEndpoint(t hidppTransport, pid uint16, address byte, keyboardHint bool) (*logitechMouse, error) {
 	_, receiver := logitechReceiver(pid)
 	switch pid {
 	case 0xc54d, 0xc54f, 0xc0a8, 0xc0a9, 0xc09b, 0xc09f, 0xc0a0:
-		m, err := probeLogitechAt(logitechLongTransport{t}, address, !receiver)
+		m, err := probeLogitechAt(logitechLongTransport{t}, address, !receiver, keyboardHint)
 		if err == nil {
 			return m, err
 		}
 	}
-	return probeLogitechAt(t, address, !receiver)
+	return probeLogitechAt(t, address, !receiver, keyboardHint)
 }

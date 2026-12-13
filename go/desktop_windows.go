@@ -63,7 +63,7 @@ type desktopMessage struct {
 func desktopText(value string) *uint16 { return syscall.StringToUTF16Ptr(value) }
 
 func desktopError(err error) {
-	desktopUser32.NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(desktopText(err.Error()))), uintptr(unsafe.Pointer(desktopText("鼠标工具 · 无法启动"))), 0x10)
+	desktopUser32.NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(desktopText(err.Error()))), uintptr(unsafe.Pointer(desktopText("GearPilot · 无法启动"))), 0x10)
 }
 
 func main() {
@@ -114,7 +114,7 @@ func runDesktop() (resultErr error) {
 	if _, err := rand.Read(secret[:]); err != nil {
 		return fmt.Errorf("创建界面会话失败：%w", err)
 	}
-	w := &desktopWindow{service: newGUIService(discoverDevices), token: hex.EncodeToString(secret[:]), replies: make(chan desktopReply, 1), shutdownDone: make(chan struct{}), initializing: true}
+	w := &desktopWindow{service: newGUIService(discoverDesktopDevices), token: hex.EncodeToString(secret[:]), replies: make(chan desktopReply, 1), shutdownDone: make(chan struct{}), initializing: true}
 	desktopActive = w
 	defer func() { w.closing.Store(true); w.service.Close() }()
 	document, err := desktopDocument(desktopHTML, w.token)
@@ -259,9 +259,16 @@ func (w *desktopWindow) createWindow() error {
 	if icon == 0 {
 		icon, _, _ = desktopUser32.NewProc("LoadIconW").Call(0, 32512)
 	}
-	w.shell.icon = icon
+	// 标题栏和托盘使用小尺寸图层，避免对任务栏图标再次缩放。
+	side, _, _ := desktopUser32.NewProc("GetSystemMetrics").Call(49)                            // SM_CXSMICON
+	small, _, _ := desktopUser32.NewProc("LoadImageW").Call(instance, 1, 1, side, side, 0x8000) // IMAGE_ICON, LR_SHARED
+	if small == 0 {
+		small = icon
+	}
+	w.shell.icon = small
+	// 与旧版共享窗口类、互斥锁及数据目录，避免同时启动两个托盘实例。
 	name := desktopText("MouseControlWindowV2")
-	class := desktopWindowClass{WndProc: syscall.NewCallback(desktopWindowProc), Instance: instance, Cursor: cursor, Icon: icon, SmallIcon: icon, Background: 6, ClassName: uintptr(unsafe.Pointer(name))}
+	class := desktopWindowClass{WndProc: syscall.NewCallback(desktopWindowProc), Instance: instance, Cursor: cursor, Icon: icon, SmallIcon: small, Background: 6, ClassName: uintptr(unsafe.Pointer(name))}
 	class.Size = uint32(unsafe.Sizeof(class))
 	if r, _, e := desktopUser32.NewProc("RegisterClassExW").Call(uintptr(unsafe.Pointer(&class))); r == 0 {
 		return windowsError("注册窗口", e)
@@ -280,7 +287,7 @@ func (w *desktopWindow) createWindow() error {
 	if err != nil {
 		return err
 	}
-	hwnd, _, e := desktopUser32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(desktopText("鼠标工具"))), desktopWindowStyle, uintptr(r[0]), uintptr(r[1]), uintptr(r[2]-r[0]), uintptr(r[3]-r[1]), 0, 0, instance, 0)
+	hwnd, _, e := desktopUser32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(desktopText("GearPilot · 外设管理"))), desktopWindowStyle, uintptr(r[0]), uintptr(r[1]), uintptr(r[2]-r[0]), uintptr(r[3]-r[1]), 0, 0, instance, 0)
 	if hwnd == 0 {
 		return windowsError("创建窗口", e)
 	}
@@ -392,7 +399,7 @@ func (w *desktopWindow) receive(source, raw string) {
 
 func (w *desktopWindow) runDeviceRequest(request desktopRequest) {
 	if w.updates.installing() || !w.busy.CompareAndSwap(false, true) {
-		w.deliver(desktopReply{ID: request.ID, Error: "正在与鼠标通信，请稍候再试"})
+		w.deliver(desktopReply{ID: request.ID, Error: "正在与设备通信，请稍候再试"})
 		return
 	}
 	if err := w.startTimer(); err != nil {
@@ -415,7 +422,7 @@ func (w *desktopWindow) finishDeviceRequest(reply desktopReply) {
 	s := &w.shell
 	background, waiting := s.background, s.waiting
 	s.background, s.waiting = false, nil
-	if !reply.historyOnly {
+	if !reply.skipMonitor {
 		w.trackResult(&reply)
 	}
 	w.busy.Store(false)

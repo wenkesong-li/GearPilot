@@ -156,7 +156,15 @@ func propertyString(info uintptr, d *deviceInfoData, property uint32) string {
 	return syscall.UTF16ToString(b[:])
 }
 
-func discoverDevices() ([]device, error) {
+// 保持命令行鼠标序号不变。桌面读取在同一次 HID 枚举中额外识别键盘。
+func discoverDevices() ([]device, error)        { return discoverPeripherals(false) }
+func discoverDesktopDevices() ([]device, error) { return discoverPeripherals(true) }
+func supportedRazerPID(pid uint16, keyboards bool) bool {
+	m := models[pid]
+	return isMousePID(pid) || (keyboards && m.Kind == "键盘" && m.Battery)
+}
+
+func discoverPeripherals(keyboards bool) ([]device, error) {
 	usb, _ := syscall.UTF16PtrFromString("USB")
 	info, _, e := getClassDevs.Call(0, uintptr(unsafe.Pointer(usb)), 0, 2|4)
 	if info == uintptr(syscall.InvalidHandle) {
@@ -182,7 +190,7 @@ func discoverDevices() ([]device, error) {
 			return nil, err
 		}
 		pid, ok := physicalUSBPID(id)
-		if !ok || !isMousePID(pid) {
+		if !ok || !supportedRazerPID(pid, keyboards) {
 			continue
 		}
 		key := strings.ToLower(id)
@@ -200,6 +208,11 @@ func discoverDevices() ([]device, error) {
 		devices[key] = &device{ID: key, PID: pid, Info: m}
 	}
 	other := vendorGroups{logitech: map[string]*logitechHIDGroup{}, mchose: map[string]*mchoseHIDGroup{}, steel: map[string]device{}, extra: map[string]*extraGroup{}}
+	if keyboards {
+		other.boards = make(map[string][]boardChannel)
+		other.cherry = make(map[string]*cherryGroup)
+		other.power = make(map[string]*powerGroup)
+	}
 	if err := attachChannels(devices, &other); err != nil {
 		for _, d := range devices {
 			for _, c := range d.Channels {
@@ -212,7 +225,7 @@ func discoverDevices() ([]device, error) {
 	for _, d := range devices {
 		result = append(result, *d)
 	}
-	result = append(result, discoverLogitechDevices(other.logitech)...)
+	result = append(result, discoverLogitechDevices(other.logitech, keyboards)...)
 	result = append(result, discoverMchoseDevices(other.mchose)...)
 	for _, g := range other.extra {
 		result = append(result, g.probe())
@@ -220,11 +233,31 @@ func discoverDevices() ([]device, error) {
 	for _, d := range other.steel {
 		result = append(result, d)
 	}
+	for _, g := range other.cherry {
+		k := newCherryKeyboard(g.id, g.pid, g.readPower)
+		if g.pid == mx83PID {
+			k.Backend.(*cherryKeyboard).manage = g.manage
+		}
+		result = append(result, k)
+	}
+	if keyboards {
+		slowKeyboards.forgetDisconnected(other.power)
+	}
+	for _, g := range other.power {
+		result = append(result, g.devices()...)
+	}
+	if keyboards {
+		result = attachBoards(result, other.boards)
+		result = mergeBluetooth(result, windowsBluetoothPower())
+	}
 	return sortDevices(result), nil
 }
 
 func sortDevices(devices []device) []device {
 	sort.Slice(devices, func(i, j int) bool {
+		if ki, kj := devices[i].Info.Kind == "键盘", devices[j].Info.Kind == "键盘"; ki != kj {
+			return !ki
+		}
 		if deviceVID(devices[i]) != deviceVID(devices[j]) {
 			return deviceVID(devices[i]) < deviceVID(devices[j])
 		}
@@ -237,6 +270,9 @@ func sortDevices(devices []device) []device {
 }
 
 type vendorGroups struct {
+	boards   map[string][]boardChannel
+	power    map[string]*powerGroup
+	cherry   map[string]*cherryGroup
 	extra    map[string]*extraGroup
 	logitech map[string]*logitechHIDGroup
 	mchose   map[string]*mchoseHIDGroup
@@ -280,7 +316,26 @@ func attachChannels(devices map[string]*device, other *vendorGroups) error {
 		}
 		path := syscall.UTF16ToString(chars)
 		lower := strings.ToLower(path)
-		if key, ok := extraPathID(lower); ok {
+		if strings.Contains(lower, "#vid_046a&pid_") {
+			if other.cherry != nil {
+				inspectCherryHID(info, &d, path, other.cherry)
+			}
+			continue
+		}
+		key, extra := extraPathID(lower)
+		if other.boards != nil && boardModels[key].model != "" {
+			inspectBoard(info, &d, path, key, other.boards)
+			if key != ak820Receiver {
+				continue
+			}
+		}
+		if _, known := powerModels[key]; known {
+			if other.power != nil {
+				inspectPowerHID(info, &d, path, key, other.power)
+			}
+			continue
+		}
+		if extra {
 			inspectExtraHID(info, &d, path, key, other.extra)
 			continue
 		}

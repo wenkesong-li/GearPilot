@@ -49,10 +49,10 @@ func installFormat(exe string) string {
 		if err != nil {
 			return "zip"
 		}
-		dir = filepath.Join(root, "Programs", "MouseControl")
+		dir = filepath.Join(root, "Programs", "GearPilot")
 	}
 	// 同一用户可能同时保留免安装副本，不能只看注册表。
-	if installed == 1 && strings.EqualFold(filepath.Clean(exe), filepath.Join(dir, "MouseControl.exe")) {
+	if installed == 1 && strings.EqualFold(filepath.Clean(exe), filepath.Join(dir, "GearPilot.exe")) {
 		return "msi"
 	}
 	return "zip"

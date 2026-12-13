@@ -29,12 +29,12 @@ def release_version(root, tag):
 
 def package(root, output, version):
     notices = root / "docs" / "THIRD_PARTY_NOTICES.txt"
-    msi = root / "dist" / f"MouseControl-{version}-windows-x64.msi"
+    msi = root / "dist" / f"GearPilot-{version}-windows-x64.msi"
     if not msi.is_file() or not msi.stat().st_size:
         raise ValueError(f"缺少安装包：{msi}")
     bundles = {
-        "MouseControl": {
-            "MouseControl.exe": root / "dist" / "MouseControl.exe",
+        "GearPilot": {
+            "GearPilot.exe": root / "dist" / "GearPilot.exe",
             "GUI_USAGE.txt": root / "docs" / "GUI_USAGE.txt",
             "THIRD_PARTY_NOTICES.txt": notices,
         },

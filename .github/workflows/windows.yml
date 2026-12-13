@@ -94,19 +94,19 @@ jobs:
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          $msi = (Resolve-Path "dist/MouseControl-$env:APP_VERSION-windows-x64.msi").Path
+          $msi = (Resolve-Path "dist/GearPilot-$env:APP_VERSION-windows-x64.msi").Path
           $links = 'DesktopDirectory','Programs' | ForEach-Object {
-            Join-Path ([Environment]::GetFolderPath($_)) 'Mouse Control.lnk'
+            Join-Path ([Environment]::GetFolderPath($_)) 'GearPilot.lnk'
           }
           if ($links | Where-Object { Test-Path -LiteralPath $_ }) { throw '测试环境已有快捷方式' }
-          function Invoke-MouseControlInstaller([string]$Action) {
+          function Invoke-GearPilotInstaller([string]$Action) {
             $process = Start-Process -FilePath msiexec.exe -ArgumentList "$Action `"$msi`" /qn /norestart" -WindowStyle Hidden -Wait -PassThru
             if ($process.ExitCode -ne 0) { throw "Windows Installer $Action 失败，错误码 $($process.ExitCode)" }
           }
-          Invoke-MouseControlInstaller /i
+          Invoke-GearPilotInstaller /i
           try {
             $dir = Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\MouseControl' -Name InstallDir
-            $exe = Join-Path $dir 'MouseControl.exe'
+            $exe = Join-Path $dir 'GearPilot.exe'
             if (-not (Test-Path -LiteralPath $exe)) { throw '未安装程序文件' }
             $shell = New-Object -ComObject WScript.Shell
             foreach ($path in $links) {
@@ -114,7 +114,7 @@ jobs:
               if ($shell.CreateShortcut($path).TargetPath -ne $exe) { throw "快捷方式目标不符 $path" }
             }
           } finally {
-            Invoke-MouseControlInstaller /x
+            Invoke-GearPilotInstaller /x
           }
           if ($links | Where-Object { Test-Path -LiteralPath $_ }) { throw '卸载后仍有快捷方式' }
 
@@ -178,8 +178,8 @@ jobs:
         shell: bash
         run: |
           test "$RELEASE_TAG" = "v$RELEASE_VERSION"
-          test -s "MouseControl-$RELEASE_VERSION-windows-x64.msi"
-          test -s "MouseControl-$RELEASE_VERSION-windows-x64.zip"
+          test -s "GearPilot-$RELEASE_VERSION-windows-x64.msi"
+          test -s "GearPilot-$RELEASE_VERSION-windows-x64.zip"
           test -s "RazerBattery-$RELEASE_VERSION-windows-x64.zip"
           test -s THIRD_PARTY_NOTICES.txt
           sha256sum --check --strict SHA256SUMS.txt
@@ -214,8 +214,8 @@ jobs:
           options=()
           if [[ "$RELEASE_VERSION" == *-* ]]; then options+=(--prerelease); fi
           gh release create "$RELEASE_TAG" \
-            --verify-tag --title "$RELEASE_TAG" --generate-notes "${options[@]}" \
-            "MouseControl-$RELEASE_VERSION-windows-x64.msi" \
-            "MouseControl-$RELEASE_VERSION-windows-x64.zip" \
+            --verify-tag --title "GearPilot $RELEASE_TAG" --generate-notes "${options[@]}" \
+            "GearPilot-$RELEASE_VERSION-windows-x64.msi" \
+            "GearPilot-$RELEASE_VERSION-windows-x64.zip" \
             "RazerBattery-$RELEASE_VERSION-windows-x64.zip" \
             SHA256SUMS.txt THIRD_PARTY_NOTICES.txt

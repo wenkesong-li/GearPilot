@@ -43,21 +43,21 @@ type updateTransport func(*http.Request) (*http.Response, error)
 func (f updateTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestUpdateOfferAndIntegrity(t *testing.T) {
-	const name = "MouseControl-5.2.0-windows-x64.zip"
+	const name = "GearPilot-6.0.0-windows-x64.zip"
 	data := []byte("zip-data")
 	sum := []byte(checksum(data) + "  " + name + "\n")
 	asset := func(name string, data []byte) releaseAsset {
 		return releaseAsset{Name: name, Size: int64(len(data)), Digest: "sha256:" + checksum(data)}
 	}
-	release := githubRelease{Tag: "v5.2.0", Notes: "new", Assets: []releaseAsset{asset(name, data), asset("SHA256SUMS.txt", sum)}}
+	release := githubRelease{Tag: "v6.0.0", Notes: "new", Assets: []releaseAsset{asset(name, data), asset("SHA256SUMS.txt", sum)}}
 	client := &http.Client{Transport: updateTransport(func(r *http.Request) (*http.Response, error) {
 		var b []byte
 		switch r.URL.String() {
 		case latestURL:
 			b, _ = json.Marshal(release)
-		case releasesURL + "/download/v5.2.0/" + name:
+		case releasesURL + "/download/v6.0.0/" + name:
 			b = data
-		case releasesURL + "/download/v5.2.0/SHA256SUMS.txt":
+		case releasesURL + "/download/v6.0.0/SHA256SUMS.txt":
 			b = sum
 		default:
 			t.Fatalf("unexpected URL %s", r.URL)
@@ -72,7 +72,7 @@ func TestUpdateOfferAndIntegrity(t *testing.T) {
 	if _, err := checkRelease(ctx, client, "5.1.0", "msi"); err == nil {
 		t.Fatal("offered ZIP to MSI installation")
 	}
-	if same, err := checkRelease(ctx, client, "5.2.0", "zip"); err != nil || same.Package.Name != "" {
+	if same, err := checkRelease(ctx, client, "6.0.0", "zip"); err != nil || same.Package.Name != "" {
 		t.Fatal("offered current version")
 	}
 	var n int64
@@ -143,7 +143,7 @@ func TestPortableUpdateRollback(t *testing.T) {
 		var buf bytes.Buffer
 		out := zip.NewWriter(&buf)
 		for _, name := range []string{entry, "GUI_USAGE.txt", "THIRD_PARTY_NOTICES.txt"} {
-			f, _ := out.Create("MouseControl-5.2.0/" + name)
+			f, _ := out.Create("GearPilot-6.0.0/" + name)
 			f.Write([]byte("MZ" + name))
 		}
 		if err := out.Close(); err != nil {
@@ -151,16 +151,16 @@ func TestPortableUpdateRollback(t *testing.T) {
 		}
 		return buf.Bytes()
 	}
-	if _, err := portableContents(archive("../MouseControl.exe"), "5.2.0"); err == nil {
+	if _, err := portableContents(archive("../GearPilot.exe"), "6.0.0"); err == nil {
 		t.Fatal("accepted path traversal")
 	}
-	files, err := portableContents(archive("MouseControl.exe"), "5.2.0")
+	files, err := portableContents(archive("GearPilot.exe"), "6.0.0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	exe := filepath.Join(dir, "MouseControl.exe")
-	original := map[string]string{"MouseControl.exe": "old", "other": "untouched", "GUI_USAGE.txt": "Mouse Control old"}
+	exe := filepath.Join(dir, "GearPilot.exe")
+	original := map[string]string{"GearPilot.exe": "old", "other": "untouched", "GUI_USAGE.txt": "Mouse Control old"}
 	for name, b := range original {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(b), 0600); err != nil {
 			t.Fatal(err)
@@ -188,14 +188,45 @@ func TestPortableUpdateRollback(t *testing.T) {
 	}
 }
 
+func TestGearPilotPackageNames(t *testing.T) {
+	if releaseProduct("5.2.1") != "MouseControl" || releaseProduct("6.0.0") != "GearPilot" || releaseProduct("6.1.0") != "GearPilot" {
+		t.Fatal("wrong release family")
+	}
+	zipFor := func(product, exe string) []byte {
+		var buf bytes.Buffer
+		out := zip.NewWriter(&buf)
+		for _, name := range []string{exe, "GUI_USAGE.txt", "THIRD_PARTY_NOTICES.txt"} {
+			f, err := out.Create(product + "-5.2.1/" + name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.Write([]byte("MZ" + name))
+		}
+		if err := out.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	old, err := portableContents(zipFor("MouseControl", "MouseControl.exe"), "5.2.1")
+	if err != nil || string(old["GearPilot.exe"]) != "MZMouseControl.exe" {
+		t.Fatal("legacy archive", err)
+	}
+	if _, err = portableContents(zipFor("MouseControl", "GearPilot.exe"), "5.2.1"); err == nil {
+		t.Fatal("mixed executable names")
+	}
+	if _, err = portableContents(zipFor("GearPilot", "GearPilot.exe"), "5.2.1"); err == nil {
+		t.Fatal("invalid directory")
+	}
+}
+
 func TestPortablePreservesOtherApplicationsHelp(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "GUI_USAGE.txt")
 	if err := os.WriteFile(path, []byte("unrelated"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	files := map[string][]byte{"MouseControl.exe": []byte("MZ"), "GUI_USAGE.txt": []byte("new"), "THIRD_PARTY_NOTICES.txt": []byte("notice")}
-	if err := replacePortable(filepath.Join(dir, "MouseControl.exe"), files, func(string) error { return nil }); err != nil {
+	files := map[string][]byte{"GearPilot.exe": []byte("MZ"), "GUI_USAGE.txt": []byte("new"), "THIRD_PARTY_NOTICES.txt": []byte("notice")}
+	if err := replacePortable(filepath.Join(dir, "GearPilot.exe"), files, func(string) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := os.ReadFile(path); err != nil || string(b) != "unrelated" {

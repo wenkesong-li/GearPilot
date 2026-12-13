@@ -149,6 +149,9 @@ func inspectLogitechHID(info uintptr, d *deviceInfoData, path string, groups map
 	if caps.UsagePage == 1 && caps.Usage == 2 {
 		group.mouse = true
 	}
+	if caps.UsagePage == 1 && caps.Usage == 6 {
+		group.keyboard = true
+	}
 	if !logitechCollection(pid, caps.UsagePage, caps.Usage, connection == "蓝牙") || caps.InputLength < 7 || caps.InputLength > 4096 || caps.OutputLength < 7 || caps.OutputLength > 4096 {
 		return
 	}
@@ -194,11 +197,12 @@ func openLogitechHID(group *logitechHIDGroup) (*windowsHIDPP, error) {
 	return t, nil
 }
 
-func discoverLogitechDevices(groups map[string]*logitechHIDGroup) []device {
+func discoverLogitechDevices(groups map[string]*logitechHIDGroup, keyboards bool) []device {
 	var devices []device
 	for _, g := range groups {
 		receiver, isReceiver := logitechReceiver(g.pid)
-		if !isReceiver && !g.mouse && logitechWiredNames[g.pid] == "" {
+		g.includeKeyboards = keyboards
+		if !isReceiver && !g.mouse && logitechWiredNames[g.pid] == "" && !(keyboards && g.keyboard && len(g.candidates) > 0) {
 			continue
 		}
 		if name := logitechWiredNames[g.pid]; name != "" {

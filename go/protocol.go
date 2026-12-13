@@ -30,6 +30,8 @@ type reading struct {
 }
 
 type device struct {
+	Board       string
+	configure   func(boardCommand) (boardReply, error)
 	Vendor      string
 	ID          string
 	VID         uint16
@@ -39,6 +41,7 @@ type device struct {
 	AccessError error
 	Backend     mouseBackend
 	Caps        *mouseFeatures
+	systemPower *reading
 }
 
 type deviceResult struct {

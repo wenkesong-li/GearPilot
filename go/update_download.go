@@ -19,8 +19,8 @@ import (
 )
 
 const (
-	releasesURL   = "https://github.com/wenkesong-li/mouse-control/releases"
-	latestURL     = "https://api.github.com/repos/wenkesong-li/mouse-control/releases/latest"
+	releasesURL   = "https://github.com/wenkesong-li/GearPilot/releases"
+	latestURL     = "https://api.github.com/repos/wenkesong-li/GearPilot/releases/latest"
 	maxUpdateSize = 64 << 20
 )
 
@@ -96,7 +96,7 @@ func getUpdate(ctx context.Context, client *http.Client, endpoint string, limit 
 	if err != nil {
 		return nil, errors.New("更新地址无效")
 	}
-	req.Header.Set("User-Agent", "MouseControl/"+version)
+	req.Header.Set("User-Agent", "GearPilot/"+version)
 	if endpoint == latestURL {
 		req.Header.Set("Accept", "application/vnd.github+json")
 	}
@@ -153,6 +153,14 @@ func findAsset(assets []releaseAsset, name string, maxSize int64) (releaseAsset,
 	return result, nil
 }
 
+// 已发布的旧包不能重命名。根据版本确定唯一合法的包名，不接受任意发布附件。
+func releaseProduct(v string) string {
+	if newer, err := compareVersion("6.0.0", v); err == nil && newer {
+		return "MouseControl"
+	}
+	return "GearPilot"
+}
+
 func checkRelease(ctx context.Context, client *http.Client, current, format string) (updateOffer, error) {
 	var o updateOffer
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -174,7 +182,7 @@ func checkRelease(ctx context.Context, client *http.Client, current, format stri
 	if format != "msi" && format != "zip" {
 		return o, errors.New("无法识别安装方式")
 	}
-	o.Package, err = findAsset(release.Assets, "MouseControl-"+o.Version+"-windows-x64."+format, maxUpdateSize)
+	o.Package, err = findAsset(release.Assets, releaseProduct(o.Version)+"-"+o.Version+"-windows-x64."+format, maxUpdateSize)
 	if err != nil {
 		return o, err
 	}

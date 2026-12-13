@@ -11,7 +11,7 @@ from stamp_version import stamp
 def main():
     root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=root / "dist" / "MouseControl.exe")
+    parser.add_argument("--output", type=Path, default=root / "dist" / "GearPilot.exe")
     parser.add_argument("--skip-ui", action="store_true", help="使用已经构建好的 Vue 单页")
     args = parser.parse_args()
     subprocess.run([os.sys.executable, str(root / "scripts" / "update-ui-font.py")], check=True)
@@ -30,7 +30,7 @@ def main():
     resource = root / "go" / "mouse_windows_amd64.syso"
     try:
         rsrc = ["rsrc"] if shutil.which("rsrc") else ["go", "run", "github.com/akavel/rsrc@v0.10.2"]
-        subprocess.run([*rsrc, "-arch", "amd64", "-ico", str(root / "installer/MouseControl.ico"), "-o", str(resource)], check=True)
+        subprocess.run([*rsrc, "-arch", "amd64", "-ico", str(root / "installer/GearPilot.ico"), "-o", str(resource)], check=True)
         shutil.copyfile(html, target)
         subprocess.run(["go", "build", "-tags", "gui", "-trimpath", "-ldflags=-s -w -H windowsgui", "-o", str(args.output), "."], cwd=root / "go", env=env, check=True)
     finally:

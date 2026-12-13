@@ -19,7 +19,7 @@ func TestChineseReportKeepsEveryDeviceAndUnknownCharge(t *testing.T) {
 	var out bytes.Buffer
 	printReport(&out, rows, time.Date(2026, 9, 28, 22, 30, 0, 0, time.UTC))
 	s := out.String()
-	for _, want := range []string{"鼠标工具", "[01]", "[02]", "[03]", "[04]", "100%", "39%", "充电状态未知", "未适配", "休眠", "one", "two"} {
+	for _, want := range []string{"GearPilot", "[01]", "[02]", "[03]", "[04]", "100%", "39%", "充电状态未知", "未适配", "休眠", "one", "two"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %q in\n%s", want, s)
 		}

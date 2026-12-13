@@ -30,18 +30,20 @@ func (g *desktopNavigationGate) Allow(uri string) bool {
 }
 
 type desktopRequest struct {
-	Profile     *profileCommand `json:"profile,omitempty"`
-	Preferences *preferences    `json:"preferences,omitempty"`
-	ID          string          `json:"id"`
-	Token       string          `json:"token"`
-	Action      string          `json:"action"`
-	DeviceID    string          `json:"deviceId,omitempty"`
-	X           int             `json:"x,omitempty"`
-	Y           int             `json:"y,omitempty"`
-	Rate        int             `json:"rate,omitempty"`
+	Board       *boardCommand    `json:"board,omitempty"`
+	Keyboard    *keyboardCommand `json:"keyboard,omitempty"`
+	Profile     *profileCommand  `json:"profile,omitempty"`
+	Preferences *preferences     `json:"preferences,omitempty"`
+	ID          string           `json:"id"`
+	Token       string           `json:"token"`
+	Action      string           `json:"action"`
+	DeviceID    string           `json:"deviceId,omitempty"`
+	X           int              `json:"x,omitempty"`
+	Y           int              `json:"y,omitempty"`
+	Rate        int              `json:"rate,omitempty"`
 }
 type desktopReply struct {
-	historyOnly bool
+	skipMonitor bool
 	ID          string `json:"id"`
 	Result      any    `json:"result,omitempty"`
 	Error       string `json:"error,omitempty"`
@@ -79,10 +81,24 @@ func decodeDesktopRequest(raw, token string) (desktopRequest, error) {
 		return r, err
 	}
 	needsProfile := r.Action == "saveProfile" || r.Action == "editProfile" || r.Action == "deleteProfile" || r.Action == "restoreProfile"
+	if (r.Action == "onboard") != (r.Board != nil) {
+		return r, errors.New("板载请求类型不匹配")
+	}
+	if (r.Action == "keyboard") != (r.Keyboard != nil) {
+		return r, errors.New("键盘请求类型不匹配")
+	}
 	if needsProfile != (r.Profile != nil) {
 		return r, errors.New("配置参数不匹配")
 	}
 	switch r.Action {
+	case "onboard":
+		if strings.TrimSpace(r.DeviceID) == "" || r.X != 0 || r.Y != 0 || r.Rate != 0 || !r.Board.valid() {
+			return r, errors.New("板载操作参数无效")
+		}
+	case "keyboard":
+		if strings.TrimSpace(r.DeviceID) == "" || r.X != 0 || r.Y != 0 || r.Rate != 0 || !r.Keyboard.valid() {
+			return r, errors.New("键盘请求无效")
+		}
 	case "profiles", "saveProfile", "editProfile", "deleteProfile", "restoreProfile":
 		if strings.TrimSpace(r.DeviceID) == "" || r.X != 0 || r.Y != 0 || r.Rate != 0 {
 			return r, errors.New("配置请求无效")
@@ -130,6 +146,18 @@ func executeDesktopRequest(s *guiService, r desktopRequest) desktopReply {
 	var result any
 	var err error
 	switch r.Action {
+	case "onboard":
+		if r.Board == nil {
+			err = errors.New("缺少板载设置")
+		} else {
+			result, err = s.onboard(r.DeviceID, *r.Board)
+		}
+	case "keyboard":
+		if r.Keyboard == nil {
+			err = errors.New("缺少键盘请求")
+		} else {
+			result, err = s.keyboard(r.DeviceID, *r.Keyboard)
+		}
 	case "profiles", "saveProfile", "editProfile", "deleteProfile":
 		result, err = s.editHistory(r)
 	case "hostMode", "onboardMode":
@@ -153,7 +181,7 @@ func executeDesktopRequest(s *guiService, r desktopRequest) desktopReply {
 		err = errors.New("不支持的界面操作")
 	}
 	_, historyOnly := result.(profileHistory)
-	reply := desktopReply{ID: r.ID, Result: result, historyOnly: historyOnly}
+	reply := desktopReply{ID: r.ID, Result: result, skipMonitor: historyOnly || r.Action == "keyboard" || r.Action == "onboard"}
 	if err != nil {
 		reply.Error = err.Error()
 		reply.Result = nil

@@ -32,8 +32,8 @@ def version_resource(version, filename):
     fixed = struct.pack("<13I", 0xFEEF04BD, 0x10000, ms, ls, ms, ls, 0x3F,
                         2 if "-" in version else 0, 0x40004, 1, 0, 0, 0)
     fields = {
-        "ProductName": "Mouse Control",
-        "FileDescription": "Mouse Control CLI" if filename == "RazerBattery.exe" else "Mouse Control",
+        "ProductName": "GearPilot",
+        "FileDescription": "GearPilot CLI" if filename == "RazerBattery.exe" else "GearPilot · 外设管理",
         "FileVersion": version,
         "ProductVersion": version,
         "OriginalFilename": filename,

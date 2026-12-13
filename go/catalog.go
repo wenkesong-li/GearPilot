@@ -233,6 +233,8 @@ var models = map[uint16]modelInfo{
 	0x0276: {Name: "Razer Blade 15 Advanced (Mid 2021)", Kind: "键盘", Connection: "USB"},
 	0x0279: {Name: "Razer Blade 17 Pro (Mid 2021)", Kind: "键盘", Connection: "USB"},
 	0x027A: {Name: "Razer Blade 15 Base (2022)", Kind: "键盘", Connection: "USB"},
+	// HaloBattery / RazerProvider 中的 Pro Type Ultra 接收器。
+	0x027B: {Name: "Razer Pro Type Ultra", Kind: "键盘", Connection: "无线接收器", Battery: true, TID: 0x9F, Scale255: true, WaitMillis: 35},
 	0x0282: {Name: "Razer Huntsman Mini Analog", Kind: "键盘", Connection: "USB"},
 	0x0287: {Name: "Razer BlackWidow V4", Kind: "键盘", Connection: "USB"},
 	0x028A: {Name: "Razer Blade 15 Advanced (Early 2022)", Kind: "键盘", Connection: "USB"},
@@ -266,6 +268,10 @@ var models = map[uint16]modelInfo{
 	0x02C6: {Name: "Razer Blade 16 (2025)", Kind: "键盘", Connection: "USB"},
 	0x02C7: {Name: "Razer Blade 18 (2025)", Kind: "键盘", Connection: "USB"},
 	0x02CF: {Name: "Razer Huntsman V3 Pro 8KHz", Kind: "键盘", Connection: "USB"},
+	// OpenRazer driver/razerkbd_driver.{c,h}：charge_level 和 charge_status 共用同一个 TID。
+	0x02CD: {Name: "Razer Joro", Kind: "键盘", Connection: "有线", Battery: true, TID: 0x1F, Scale255: true, WaitMillis: 35},
+	0x02D2: {Name: "Razer BlackWidow V4 Low-Profile Tenkeyless HyperSpeed (Wireless)", Kind: "键盘", Connection: "无线接收器", Battery: true, TID: 0x9F, Scale255: true, WaitMillis: 35},
+	0x02D4: {Name: "Razer BlackWidow V4 Low-Profile Tenkeyless HyperSpeed (Wired)", Kind: "键盘", Connection: "有线", Battery: true, TID: 0x1F, Scale255: true, WaitMillis: 35},
 	0x02D5: {Name: "Razer BlackWidow V4 Tenkeyless HyperSpeed (Wireless)", Kind: "键盘", Connection: "无线接收器", Battery: true, TID: 0x9F, Scale255: true, WaitMillis: 35},
 	0x02D7: {Name: "Razer BlackWidow V4 Tenkeyless HyperSpeed (Wired)", Kind: "键盘", Connection: "有线", Battery: true, TID: 0x1F, Scale255: true, WaitMillis: 35},
 	0x0501: {Name: "Razer Kraken 7.1", Kind: "耳机", Connection: "USB"},

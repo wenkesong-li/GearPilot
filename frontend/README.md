@@ -1,6 +1,8 @@
-# Mouse Control 5.0.0 前端
+# GearPilot 前端
 
 Vue 3、TypeScript、Naive UI、Vite。Windows 应用通过 WebView2 显示内嵌单页。设备扫描和写入由 Go 执行。
+
+下列截图使用模拟设备，演示桌面原生接口接入后的显示效果。
 
 ![浅色主界面](../docs/images/overview.png)
 
@@ -15,14 +17,19 @@ bun run build
 bun run dev
 ```
 
-[演示入口](http://127.0.0.1:5173/?demo=1)包含雷蛇、MX Master 3S、GPW5、迈从 A7 Pro 与蜻蜓 F2 Master+。配置历史使用演示记录。追加 `&stress=1` 可检查 12 台设备、长名称、滚动详情、读取失败及陈旧状态。生产构建移除演示入口，普通浏览器打开成品不会读取鼠标。
+[演示入口](http://127.0.0.1:5173/?demo=1)包含雷蛇、MX Master 3S、GPW5、迈从 A7 Pro 与蜻蜓 F2 Master+。配置历史使用演示记录。追加 `&stress=1` 可检查 12 台设备、长名称、滚动详情、读取失败及陈旧状态。生产构建移除演示入口，普通浏览器打开成品不会读取真实键鼠。键盘编辑和类型筛选可通过模拟原生响应测试，开发演示入口只提供鼠标样例。
 
 ## 界面与状态
 
 | 文件 | 负责内容 |
 | --- | --- |
-| `src/App.vue` | 可折叠设备列表、当前设备、电量、DPI、回报率、同步与单窗口详情。 |
+| `src/App.vue` | 可折叠设备列表、键鼠分类、当前设备、电量、DPI、回报率、同步与单窗口详情。 |
 | `src/components/DesktopSettings.vue` | 登录启动、关闭动作、主题、任务栏显示、品牌列表和关于页面。 |
+| `src/deviceTabs.ts`、`src/brandCatalog.ts` | 键鼠分类计数、品牌与型号搜索、连接条件。 |
+| `src/components/DPIPresetSettings.vue`、`DPIPresets.vue` | 编辑共享快捷值，按型号、范围和步长过滤。`null` 表示默认列表，空数组表示隐藏快捷值。 |
+| `src/components/KeyboardPanel.vue`、`KeyboardLayout.vue`、`KeyboardManager.vue`、`src/keyboard.ts` | 电量面板、CHERRY 键位和配置管理。 |
+| `src/components/Board75Layout.vue`、`Board75Manager.vue`、`src/board75.ts` | F75、AK820 Pro、G75 V2 的物理布局、基础层、Fn 组合、灯光和写入确认。 |
+| `src/components/MacroEditor.vue` | 焦点内录制、手动编辑、时长与步骤限制。 |
 | `src/components/BrandIcon.vue` | 本地品牌图标及 VGN、VXE、ATK 的文字标识。 |
 | `src/components/ProfileHistory.vue` | 保存、备注、恢复和删除。展示设备可用性及恢复受限原因。 |
 | `src/types.ts` 与 `src/api.ts` | 品牌表、请求类型、响应验证。只接受品牌表自有属性，避免未知品牌进入组件。 |
@@ -34,13 +41,15 @@ bun run dev
 
 | 外观设置 | 支持的品牌 |
 | --- | --- |
-| ![主题和样式](../docs/images/appearance.png) | ![七个品牌的可用功能](../docs/images/brands.png) |
+| ![主题和样式](../docs/images/appearance.png) | ![品牌分类与型号筛选](../docs/images/brands.png) |
 
 ## 界面检查
 
-- 在默认 900 × 548 和最小 760 × 440 客户区检查布局、滚动与键盘焦点。打开品牌列表，按 Tab 后用 Home / End 检查首尾品牌。
+- 在默认 900 × 548 和最小 760 × 440 客户区检查布局、滚动与键盘焦点。检查品牌分类和搜索，验证切换设备或断开时不会把编辑交给另一台设备。
 - 浅色和深色各检查一次。只读设备须保留读数，并解释为什么不能应用。无有效电量时不要显示 0%。
-- 更新文档配图时保留「演示」标识。主图使用 1060 × 648 视口，品牌列表使用足够高度以展示全部品牌。截图存入 `docs/images`，中英文首页使用相同图片。
+- 对照[键盘兼容性](../docs/COMPATIBILITY.md)检查改键、Fn、灯光和宏。确认 F75、AK820 Pro 的覆盖提示可见，失焦停止录制，取消确认不发送写入。
+- 在 GPW3 板载模式中检查切换确认与取消，在主机模式中检查快捷值的添加、移除、恢复和滚动。切到键盘后不显示鼠标控制项。
+- 用模拟数据更新 `docs/images` 中的配图，保留演示模式自带标识，并在文档中标明数据来源。中英文首页共用同一组图片。
 - `bun run build` 先执行 `vue-tsc --noEmit`，再产出单文件 `dist/index.html`。完整桌面构建见[开发说明](../docs/DEVELOPMENT.md)。
 
 ## 字体资源

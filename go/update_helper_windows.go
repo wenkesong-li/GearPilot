@@ -172,7 +172,7 @@ func runUpdateHelper() {
 		if err != nil {
 			return
 		}
-		msi := filepath.Join(filepath.Dir(self), "MouseControl.msi")
+		msi := filepath.Join(filepath.Dir(self), "GearPilot.msi")
 		if os.WriteFile(msi, data, 0600) != nil {
 			return
 		}
@@ -207,7 +207,7 @@ func runUpdateHelper() {
 	}
 	if err := apply(); err != nil {
 		message := "更新未完成，请检查程序目录或使用发布页手动更新。\n\n" + err.Error()
-		desktopUser32.NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(desktopText(message))), uintptr(unsafe.Pointer(desktopText("Mouse Control · 更新"))), 0x30)
+		desktopUser32.NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(desktopText(message))), uintptr(unsafe.Pointer(desktopText("GearPilot · 更新"))), 0x30)
 		launchUpdated(target)
 	}
 }

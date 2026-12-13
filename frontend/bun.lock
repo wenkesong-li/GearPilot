@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "mouse-control-ui",
+      "name": "gearpilot-ui",
       "dependencies": {
         "@vicons/tabler": "0.13.0",
         "naive-ui": "2.45.3",

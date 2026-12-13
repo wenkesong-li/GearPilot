@@ -72,7 +72,7 @@ func (m *batteryMonitor) canResume(r desktopRequest) bool {
 	switch r.Action {
 	case "profiles", "saveProfile", "editProfile", "deleteProfile":
 		return true
-	case "hostMode", "onboardMode", "setDPI", "setRate", "restoreProfile":
+	case "keyboard", "onboard", "hostMode", "onboardMode", "setDPI", "setRate", "restoreProfile":
 		matches := 0
 		for _, d := range m.devices {
 			if d.ID == r.DeviceID {
