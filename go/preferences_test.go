@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -41,6 +42,26 @@ func TestSettingsBoundary(t *testing.T) {
 	r.Preferences = nil
 	check(false)
 }
+func TestDPIPresetPreferences(t *testing.T) {
+	for _, values := range [][]int{nil, {}, {400, 875, 1200, 44000, 65535}} {
+		p := defaultPreferences()
+		p.DPIPresets = values
+		data, err := json.Marshal(p)
+		var loaded preferences
+		if err != nil || json.Unmarshal(data, &loaded) != nil || !loaded.valid() ||
+			(loaded.DPIPresets == nil) != (values == nil) || !slices.Equal(loaded.DPIPresets, values) {
+			t.Fatalf("DPI shortcut round trip failed: %s", data)
+		}
+	}
+	for _, values := range [][]int{{0}, {-1}, {65536}, {900, 900}, {1000, 900}} {
+		p := defaultPreferences()
+		p.DPIPresets = values
+		if p.valid() {
+			t.Fatalf("invalid shortcuts accepted: %v", values)
+		}
+	}
+}
+
 func TestLegacyPreferencesAndRestoreEntry(t *testing.T) {
 	p := defaultPreferences()
 	if err := json.Unmarshal([]byte(`{"theme":"dark","trayNumber":false,"badge":false,"close":"tray"}`), &p); err != nil {

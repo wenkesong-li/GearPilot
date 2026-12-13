@@ -81,12 +81,16 @@ func parseLogitechDPIRanges(data []byte) ([]dpiRange, bool, error) {
 				return nil, false, nil
 			}
 			end := int(binary.BigEndian.Uint16(data[i+2 : i+4]))
-			last := &out[len(out)-1]
-			if last.Min != last.Max || end <= last.Max || end >= 0xE000 {
+			last := out[len(out)-1]
+			if end <= last.Max || end >= 0xE000 {
 				return nil, false, errors.New("DPI 范围终点无效")
 			}
-			last.Step = v & 0x1FFF
-			last.Max = end
+			// GPW3 shares each endpoint with the next range. Only replace a
+			// standalone start value, keeping any previous range's step intact.
+			if last.Min == last.Max {
+				out = out[:len(out)-1]
+			}
+			out = append(out, dpiRange{Min: last.Max, Max: end, Step: v & 0x1FFF})
 			i += 2
 		} else {
 			if len(out) > 0 && v <= out[len(out)-1].Max {

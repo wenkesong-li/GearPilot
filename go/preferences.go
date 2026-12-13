@@ -3,6 +3,8 @@ package main
 import "errors"
 
 type preferences struct {
+	// nil uses the built-in shortcuts. An empty list hides all shortcuts.
+	DPIPresets  []int  `json:"dpiPresets"`
 	Theme       string `json:"theme"`
 	Accent      string `json:"accent"`
 	Style       string `json:"style"`
@@ -26,6 +28,17 @@ func defaultPreferences() preferences {
 	return preferences{Theme: "system", Accent: "ocean", Style: "minimal", Tray: true, Taskbar: true, Strip: "auto", StripAll: true, TrayNumber: true, Badge: true, Progress: true, Refresh: true, Threshold: 20, Close: "ask"}
 }
 func (p preferences) valid() bool {
+	// Leave room for the other settings in the 16 KiB desktop request.
+	if len(p.DPIPresets) > 2048 {
+		return false
+	}
+	previous := 0
+	for _, dpi := range p.DPIPresets {
+		if dpi <= previous || dpi > 65535 {
+			return false
+		}
+		previous = dpi
+	}
 	return (p.Tray || p.Taskbar) && (p.Theme == "dark" || p.Theme == "light" || p.Theme == "system") &&
 		(p.Accent == "ocean" || p.Accent == "orange" || p.Accent == "violet" || p.Accent == "jade") &&
 		(p.Strip == "off" || p.Strip == "auto" || p.Strip == "left" || p.Strip == "right") &&

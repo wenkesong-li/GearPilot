@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -513,6 +514,52 @@ func TestLogitechExtendedDPIPageBoundary(t *testing.T) {
 	}
 	if len(m.Features().DPIRanges) != 10 {
 		t.Fatalf("DPI across odd-byte page boundary: %+v", m.Features())
+	}
+}
+
+func TestLogitechGPW3ChainedDPI(t *testing.T) {
+	// GPW3 2202 payload, without the three-byte header on each page.
+	// Both the 1000 DPI endpoint and the terminating zero span two pages.
+	data := []byte{
+		0x00, 0x64, 0xE0, 0x01, 0x00, 0xC8, 0xE0, 0x02, 0x01, 0xF4, 0xE0, 0x05, 0x03,
+		0xE8, 0xE0, 0x0A, 0x07, 0xD0, 0xE0, 0x14, 0x13, 0x88, 0xE0, 0x32, 0x27, 0x10,
+		0xE0, 0x64, 0x4E, 0x20, 0xE0, 0x7D, 0x7D, 0x00, 0xE0, 0xC8, 0xAB, 0xE0, 0x00,
+		0x00,
+	}
+	s := newLogiSimulator(true)
+	tr := logiTransportFunc(func(q []byte, match func([]byte) bool, d time.Duration) ([]byte, error) {
+		if q[2] == s.features[0x2202] && q[3]&0xF0 == 0x20 {
+			offset := int(q[6]) * 13
+			if offset >= len(data) {
+				t.Fatalf("unexpected DPI page %d", q[6])
+			}
+			r := make([]byte, 20)
+			copy(r, []byte{0x11, q[1], q[2], q[3], 0, q[5], q[6]})
+			copy(r[7:], data[offset:])
+			return r, nil
+		}
+		return s.Exchange(q, match, d)
+	})
+	m, err := probeLogitech(tr, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []dpiRange{
+		{100, 200, 1}, {200, 500, 2}, {500, 1000, 5}, {1000, 2000, 10},
+		{2000, 5000, 20}, {5000, 10000, 50}, {10000, 20000, 100},
+		{20000, 32000, 125}, {32000, 44000, 200},
+	}
+	if !slices.Equal(m.Features().DPIRanges, want) || !slices.Equal(m.yRanges, want) {
+		t.Fatalf("GPW3 ranges: X=%v Y=%v err=%v", m.xRanges, m.yRanges, m.dpiErr)
+	}
+	for _, v := range []int{99, 201, 501, 1001, 2001, 5001, 10001, 20100, 32125, 44200} {
+		if _, changed, err := m.SetDPI(dpiValue{800, v}); err == nil || changed || s.writes != 0 {
+			t.Fatalf("invalid Y DPI accepted: %d", v)
+		}
+	}
+	target := dpiValue{20125, 44000}
+	if got, changed, err := m.SetDPI(target); err != nil || !changed || got != target || s.writes != 1 {
+		t.Fatalf("simulated DPI write: got=%v changed=%v err=%v", got, changed, err)
 	}
 }
 

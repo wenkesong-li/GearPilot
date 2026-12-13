@@ -1,7 +1,13 @@
-import type { DPIRange, MouseDevice } from './types'
+import type { Capabilities, DPIRange, MouseDevice } from './types'
 export interface Validation<T> { value: T | null; error: string }
 export function inDPIRanges(value: number, ranges: DPIRange[]): boolean {
   return ranges.some(r => r.step > 0 && value >= r.min && value <= r.max && (value - r.min) % r.step === 0)
+}
+export const defaultDPIValues = Array.from({ length: 29 }, (_, i) => 400 + i * 100)
+export function dpiPresets(c: Capabilities, custom?: number[] | null): number[] {
+  if (c.dpiStages) return [...new Set(c.dpiStages)]
+  if (c.controlMode === 'onboard') return c.dpiRanges.filter(r => r.min === r.max).map(r => r.min)
+  return (custom ?? defaultDPIValues).filter(dpi => inDPIRanges(dpi, c.dpiRanges))
 }
 function integer(text: string): number | null {
   if (!/^\d+$/.test(text.trim())) return null

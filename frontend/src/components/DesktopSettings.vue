@@ -5,6 +5,7 @@ import { Palette, Settings } from '@vicons/tabler'
 import { version } from '../../package.json'
 import { readableNotes, useSoftwareUpdate } from '../softwareUpdate'
 import IndicatorPreview from './IndicatorPreview.vue'
+import DPIPresetSettings from './DPIPresetSettings.vue'
 import BrandIcon from './BrandIcon.vue'
 import { vendorNames } from '../types'
 import { defaults, accents } from '../theme'
@@ -12,7 +13,7 @@ import { Sun, Moon, DeviceDesktop } from '@vicons/tabler'
 import type { MouseAPI, Preferences, MouseDevice, Appearance } from '../types'
 
 const props = defineProps<{ api: MouseAPI; mode: string; devices: MouseDevice[]; device?: MouseDevice; pending: boolean }>()
-const emit = defineEmits<{ appearance: [value: Appearance]; refresh: [value: boolean]; error: [message: string] }>()
+const emit = defineEmits<{ appearance: [value: Appearance]; presets: [value: number[] | null]; refresh: [value: boolean]; error: [message: string] }>()
 const saved = ref<Preferences>({ ...defaults, startup: false, tray: true, taskbar: true, keepTaskbar: false, strip: 'auto', stripAll: true, trayEach: false, autoUpdate: false, trayNumber: true, badge: true, progress: true, threshold: 20, refresh: true, close: 'ask' })
 const draft = ref({ ...saved.value })
 const open = ref(false), confirm = ref(false), remember = ref(false), saving = ref(false)
@@ -35,7 +36,7 @@ async function visitAuthor(event: MouseEvent) {
   try { await props.api.shell('openAuthor') }
   catch (e) { error.value = String(e) }
 }
-const pages = ['常规', '外观', '系统托盘', '任务栏', '软件更新', '支持的品牌', '关于我们'] as const
+const pages = ['常规', '常用 DPI', '外观', '系统托盘', '任务栏', '软件更新', '支持的品牌', '关于我们'] as const
 const page = ref<typeof pages[number]>('常规')
 const brands = [
   { vendor: 'razer', title: 'Razer', note: '毒蝰、炼狱蝰蛇、巴塞利斯蛇等。电量、DPI 和回报率因型号而异。' },
@@ -96,6 +97,7 @@ onMounted(async () => {
   if (!props.api.shell) return
   try {
     saved.value = await props.api.shell('preferences') as Preferences
+    emit('presets', saved.value.dpiPresets ?? null)
     emit('refresh', saved.value.refresh)
     await run(saved.value.autoUpdate ? 'checkUpdate' : 'updateStatus')
   } catch (e) { emit('error', String(e)) }
@@ -104,6 +106,7 @@ onBeforeUnmount(() => window.removeEventListener('mouse:close', ask))
 async function save(next: Preferences) {
   if (props.api.shell) await props.api.shell('savePreferences', next)
   saved.value = { ...next }
+  emit('presets', next.dpiPresets ?? null)
   emit('refresh', next.refresh)
 }
 async function apply(choice?: 'tray' | 'exit' | 'minimize') {
@@ -147,6 +150,7 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
         <dt>GitHub 主页</dt><dd><a :href="authorURL" target="_blank" rel="noopener noreferrer" @click="visitAuthor">{{ authorURL }}</a></dd>
       </dl>
     </section>
+    <DPIPresetSettings v-else-if="page === '常用 DPI'" v-model="draft.dpiPresets" :device="device"/>
     <div v-else-if="page === '支持的品牌'" class="brand-list" tabindex="0" role="list" aria-label="各品牌支持的型号与功能">
       <div v-for="b in brands" :key="b.vendor" class="brand-info" role="listitem">
         <BrandIcon :vendor="b.vendor"/>
