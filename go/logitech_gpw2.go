@@ -15,9 +15,11 @@ type gpw2Profile struct {
 	slots  [5]int
 }
 
-func (m *logitechMouse) gpw2Control() (byte, byte, error) {
-	if !m.IsMouse || m.identity == "" || (m.wiredID != 0xc094 && m.wirelessID != 0x4093) || m.dpiFeature != 0x2201 {
-		return 0, 0, errors.New("未确认 GPW2 的控制接口")
+func (m *logitechMouse) gpwControl() (byte, byte, error) {
+	gpw2 := m.dpiFeature == 0x2201 && (m.wiredID == 0xc094 || m.wirelessID == 0x4093)
+	gpw3 := m.dpiFeature == 0x2202 && (m.wiredID == 0xc09b || m.wirelessID == 0x40a9)
+	if !m.IsMouse || m.identity == "" || (!gpw2 && !gpw3) {
+		return 0, 0, errors.New("未确认鼠标的控制接口")
 	}
 	idx, err := m.feature(0x8100)
 	if err != nil {
@@ -28,7 +30,7 @@ func (m *logitechMouse) gpw2Control() (byte, byte, error) {
 		return 0, 0, err
 	}
 	if mode[0] != 1 && mode[0] != 2 {
-		return 0, 0, errors.New("未知 GPW2 控制模式")
+		return 0, 0, errors.New("未知鼠标控制模式")
 	}
 	return idx, mode[0], nil
 }
@@ -84,12 +86,17 @@ func (m *logitechMouse) gpw2Slots(idx byte) (gpw2Profile, error) {
 	return result, nil
 }
 
-func (m *logitechMouse) prepareGPW2() {
+func (m *logitechMouse) prepareGPWControl() {
 	if m.features.DPIReadOnly || m.dpiErr != nil {
 		return
 	}
-	idx, mode, err := m.gpw2Control()
+	idx, mode, err := m.gpwControl()
 	if err != nil {
+		if m.dpiFeature == 0x2202 {
+			m.features.DPIReadOnly, m.features.RateReadOnly = true, true
+			m.features.DPIReason = "未确认 GPW3 控制模式，请刷新"
+			m.features.RateReason = m.features.DPIReason
+		}
 		return
 	}
 	m.features.ControlMode = "host"
@@ -99,6 +106,12 @@ func (m *logitechMouse) prepareGPW2() {
 	m.features.ControlMode = "onboard"
 	m.features.RateReadOnly = true
 	m.features.RateReason = "请切换到主机模式后设置回报率"
+	// GPW3 shares the mode commands, not the GPW2 onboard profile layout.
+	if m.dpiFeature == 0x2202 {
+		m.features.DPIReadOnly = true
+		m.features.DPIReason = "请切换到主机模式后设置 DPI"
+		return
+	}
 	profile, err := m.gpw2Slots(idx)
 	if err != nil {
 		m.features.DPIReadOnly = true
@@ -131,7 +144,7 @@ func (m *logitechMouse) setGPW2Slot(want dpiValue) (dpiValue, bool, error) {
 	if err := m.verifyWriteIdentity(); err != nil {
 		return current, false, err
 	}
-	idx, mode, err := m.gpw2Control()
+	idx, mode, err := m.gpwControl()
 	if err != nil || mode != 1 {
 		return current, false, errors.New("GPW2 模式已变化，请刷新")
 	}
@@ -171,7 +184,7 @@ func (m *logitechMouse) setGPW2Slot(want dpiValue) (dpiValue, bool, error) {
 }
 
 // 模式切换只能由单独的界面确认触发，扫描、同步、恢复和普通改值均不会隐式调用。
-func (m *logitechMouse) changeGPW2Mode(want byte) error {
+func (m *logitechMouse) changeGPWMode(want byte) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.features.ControlMode == "" || (want != 1 && want != 2) {
@@ -180,7 +193,7 @@ func (m *logitechMouse) changeGPW2Mode(want byte) error {
 	if err := m.verifyWriteIdentity(); err != nil {
 		return err
 	}
-	idx, mode, err := m.gpw2Control()
+	idx, mode, err := m.gpwControl()
 	if err != nil {
 		return err
 	}
@@ -194,12 +207,12 @@ func (m *logitechMouse) changeGPW2Mode(want byte) error {
 		if i > 0 {
 			time.Sleep(60 * time.Millisecond)
 		}
-		fresh, actual, e := m.gpw2Control()
+		fresh, actual, e := m.gpwControl()
 		if e == nil && fresh == idx && actual == want {
 			return nil
 		}
 	}
-	return errors.New("未确认 GPW2 控制模式，请关闭占用设备的 G HUB 后刷新")
+	return errors.New("未确认鼠标控制模式，请关闭占用设备的 G HUB 后刷新")
 }
 
 func (s *guiService) setControlMode(id string, want byte) error {
@@ -220,5 +233,5 @@ func (s *guiService) setControlMode(id string, want byte) error {
 	if !ok {
 		return errUnsupported
 	}
-	return m.changeGPW2Mode(want)
+	return m.changeGPWMode(want)
 }
