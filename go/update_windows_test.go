@@ -104,7 +104,7 @@ func TestUpdateOfferAndIntegrity(t *testing.T) {
 
 func TestUpdateBridgeAndCancellation(t *testing.T) {
 	token := strings.Repeat("b", 64)
-	for _, action := range []string{"checkUpdate", "updateStatus", "cancelUpdate", "installUpdate", "downloadUpdate", "openReleases"} {
+	for _, action := range []string{"checkUpdate", "updateStatus", "cancelUpdate", "installUpdate", "downloadUpdate", "openReleases", "openAuthor", "openRepository"} {
 		r := desktopRequest{Action: action, ID: "id", Token: token}
 		raw, _ := json.Marshal(r)
 		if _, err := decodeDesktopRequest(string(raw), token); err != nil {

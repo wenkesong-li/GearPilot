@@ -176,4 +176,6 @@ For 6.0.0, use `python scripts/release-package.py package --tag v6.0.0 --output 
 
 Protocol notes cover [Razer](docs/MOUSE_PROTOCOL.md), [Logitech HID++](docs/LOGITECH_PROTOCOL.md), [receiver routing](docs/LOGITECH_RECEIVERS.md), [MCHOSE](docs/MCHOSE_PROTOCOL.md) and [VGN, VXE and ATK](docs/VGN_PROTOCOL.md).
 
-[文可颂 on GitHub](https://github.com/wenkesong-li)
+Open **应用设置 → 关于我们** (Settings → About) for [文可颂’s GitHub profile](https://github.com/wenkesong-li) and the [GearPilot repository](https://github.com/wenkesong-li/GearPilot).
+
+![About with separate author and repository links](docs/images/about.png)

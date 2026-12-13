@@ -19,7 +19,9 @@ import (
 )
 
 const (
-	releasesURL   = "https://github.com/wenkesong-li/GearPilot/releases"
+	authorURL     = "https://github.com/wenkesong-li"
+	repositoryURL = authorURL + "/GearPilot"
+	releasesURL   = repositoryURL + "/releases"
 	latestURL     = "https://api.github.com/repos/wenkesong-li/GearPilot/releases/latest"
 	maxUpdateSize = 64 << 20
 )

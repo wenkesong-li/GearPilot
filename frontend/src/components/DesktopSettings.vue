@@ -30,11 +30,12 @@ watchEffect(() => {
   emit('appearance', { theme, style, accent })
 })
 const authorURL = 'https://github.com/wenkesong-li'
-async function visitAuthor(event: MouseEvent) {
+const repositoryURL = authorURL + '/GearPilot'
+async function visitGitHub(event: MouseEvent, action: 'openAuthor' | 'openRepository') {
   if (!props.api.shell) return
   event.preventDefault()
   error.value = ''
-  try { await props.api.shell('openAuthor') }
+  try { await props.api.shell(action) }
   catch (e) { error.value = String(e) }
 }
 const pages = ['常规', '常用 DPI', '外观', '系统托盘', '任务栏', '软件更新', '支持的品牌', '关于我们'] as const
@@ -152,7 +153,8 @@ async function apply(choice?: 'tray' | 'exit' | 'minimize') {
       <dl>
         <dt>功能</dt><dd>查看键鼠电量，管理鼠标参数、键盘映射、灯光和宏。</dd>
         <dt>本版作者</dt><dd>文可颂</dd>
-        <dt>GitHub 主页</dt><dd><a :href="authorURL" target="_blank" rel="noopener noreferrer" @click="visitAuthor">{{ authorURL }}</a></dd>
+        <dt>作者主页</dt><dd><a :href="authorURL" target="_blank" rel="noopener noreferrer" @click="visitGitHub($event, 'openAuthor')">{{ authorURL }}</a></dd>
+        <dt>软件仓库</dt><dd><a :href="repositoryURL" target="_blank" rel="noopener noreferrer" @click="visitGitHub($event, 'openRepository')">{{ repositoryURL }}</a></dd>
       </dl>
     </section>
     <DPIPresetSettings v-else-if="page === '常用 DPI'" v-model="draft.dpiPresets" :device="device"/>

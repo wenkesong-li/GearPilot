@@ -160,11 +160,12 @@ func (w *desktopWindow) shellRequest(r desktopRequest) bool {
 		} else {
 			reply.Result = result
 		}
-	case "openAuthor", "openReleases":
-		homepage := "https://github.com/wenkesong-li"
-		if r.Action == "openReleases" {
-			homepage = releasesURL
-		}
+	case "openAuthor", "openRepository", "openReleases":
+		homepage := map[string]string{
+			"openAuthor":     authorURL,
+			"openRepository": repositoryURL,
+			"openReleases":   releasesURL,
+		}[r.Action]
 		if err := windows.ShellExecute(windows.Handle(w.hwnd), desktopText("open"), desktopText(homepage), nil, nil, windows.SW_SHOWNORMAL); err != nil {
 			reply.Error = fmt.Sprintf("无法打开 GitHub 页面：%v", err)
 		}

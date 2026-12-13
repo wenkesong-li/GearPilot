@@ -177,4 +177,6 @@ GearPilot（原 Mouse Control）在 Windows 上集中显示键盘和鼠标的电
 - [迈从协议](docs/MCHOSE_PROTOCOL.md) · [迈从 0x4D 自愿采集说明](docs/MCHOSE_CAPTURE.md) · [蜻蜓、VXE 与 ATK 协议](docs/VGN_PROTOCOL.md)
 - [第三方许可与来源](docs/THIRD_PARTY_NOTICES.txt)
 
-作者　文可颂 · [GitHub](https://github.com/wenkesong-li)
+「应用设置 → 关于我们」可直接打开[作者文可颂的 GitHub 主页](https://github.com/wenkesong-li)和[软件仓库](https://github.com/wenkesong-li/GearPilot)。
+
+![关于我们中的作者主页与软件仓库](docs/images/about.png)
