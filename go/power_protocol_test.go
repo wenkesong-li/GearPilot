@@ -59,6 +59,8 @@ func samplePowerFrame(n int, prefix ...byte) []byte {
 }
 
 func TestPowerProtocolReports(t *testing.T) {
+	nuphy := samplePowerFrame(65, 0, 0xaa, 5, 0, 0, 1, 0x20, 0, 0, 0x80|50)
+	nuphy[4] = sumPower(nuphy[5:])
 	glw := samplePowerFrame(65, 0, 0xaa, 5, 0, 0, 56)
 	glw[41] = 0x80 | 67
 	glw[4] = sumPower(glw[5:])
@@ -74,6 +76,7 @@ func TestPowerProtocolReports(t *testing.T) {
 		charging, known bool
 	}{
 		{sonixPower, 0xfdfd, samplePowerFrame(33, 0, 0x20, 1, 0, 57), 57, false, false},
+		{nuphyIOPower, 0xa011, nuphy, 50, true, true},
 		{aulaHubPower, 0xfefc, aula, 83, false, false},
 		{compxKeyboard, 0xfa09, by, 85, false, true},
 		{compxKeyboard, 0x2001, samplePowerFrame(20, 0x13, 0xca, 1, 0, 2, 72, 16), 72, true, true},
@@ -108,6 +111,10 @@ func TestPowerProtocolReports(t *testing.T) {
 		}
 	}
 	by[19]++
+	nuphy[4]++
+	if _, err := parsePower(nuphyIOPower, 0xa011, powerRequest(nuphyIOPower, 0xa011, 0), nuphy); err == nil {
+		t.Fatal("接受了损坏的 NuPhy 电量报告")
+	}
 	glw[41]--
 	if _, e := parsePower(compxKeyboard, 0xfa09, by[:2], by); e == nil {
 		t.Fatal("CompX checksum")

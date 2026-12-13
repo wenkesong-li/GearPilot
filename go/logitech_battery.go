@@ -7,23 +7,37 @@ import (
 )
 
 func (m *logitechMouse) discoverBattery() {
+	var firstErr error
 	for _, id := range []uint16{0x1004, 0x1000, 0x1001, 0x1F20} {
 		idx, err := m.feature(id)
 		if errors.Is(err, errHIDPPFeature) {
 			continue
 		}
 		if err != nil {
-			m.batteryErr = fmt.Errorf("电量功能 %04X 查询失败：%w", id, err)
-			return
+			if firstErr == nil {
+				firstErr = fmt.Errorf("电量功能 %04X 查询失败：%w", id, err)
+			}
+			continue
 		}
-		m.batteryFeature, m.batteryIndex = id, idx
+		var caps []byte
 		if id == 0x1004 || id == 0x1000 {
 			fn := byte(0)
 			if id == 0x1000 {
 				fn = 0x10
 			}
-			m.batteryCaps, m.batteryErr = m.call(idx, fn)
+			caps, err = m.call(idx, fn)
+			if err != nil {
+				if firstErr == nil {
+					firstErr = fmt.Errorf("电量能力 %04X 读取失败：%w", id, err)
+				}
+				continue
+			}
 		}
+		m.batteryFeature, m.batteryIndex, m.batteryCaps, m.batteryErr = id, idx, caps, nil
+		return
+	}
+	if firstErr != nil {
+		m.batteryErr = firstErr
 		return
 	}
 	m.batteryErr = fmt.Errorf("电量：%w", errHIDPPFeature)

@@ -23,7 +23,7 @@ func shortModel(name string) string {
 	short, _, _ := strings.Cut(name, " · ")
 	if brand, model, ok := strings.Cut(short, " "); ok {
 		switch strings.ToLower(brand) {
-		case "雷蛇", "罗技", "迈从", "vgn", "vxe", "atk", "razer", "mchose", "logitech", "steelseries":
+		case "雷神", "thunderobot", "wobkey", "雷蛇", "罗技", "迈从", "vgn", "vxe", "atk", "razer", "mchose", "logitech", "steelseries":
 			return strings.TrimPrefix(model, "蜻蜓 ")
 		}
 	}

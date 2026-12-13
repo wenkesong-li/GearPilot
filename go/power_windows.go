@@ -67,7 +67,7 @@ func (c *keyboardPollCache) query(id string, now time.Time, active bool, probe f
 	if prev, ok := c.entries[id]; ok {
 		delay := 10 * time.Minute
 		if prev.err != nil {
-			delay = time.Minute
+			delay = 5 * time.Second
 		}
 		if now.Sub(prev.at) < delay {
 			return prev.d, prev.err
@@ -104,6 +104,16 @@ func matchPowerLayout(key usbID, path, product string, c hidCaps, has func(uintp
 		return ch, c.FeatureLength == n && has(2, id)
 	}
 	switch m.protocol {
+	case nearlinkInfo:
+		if page == 0xffa0 && u == 2 {
+			return io(11, 64)
+		}
+	case thunderMiniPower:
+		return feature(3, 64)
+	case nuphyIOPower:
+		if page == 1 && u == 0 && c.FeatureLength == 0 {
+			return io(0, 65)
+		}
 	case sonixPower:
 		if (key.vid == 0x05ac || key.vid == 0x0c45) && !mi("03") {
 			break
@@ -127,12 +137,23 @@ func matchPowerLayout(key usbID, path, product string, c hidCaps, has func(uintp
 		if ch.preferred || (page == 1 && u == 0) {
 			return io(0, 65)
 		}
-	case akkoPower, atkKeyboard:
+	case rainy75Power:
+		if page == 0xff60 && u == 0x61 {
+			return io(0, 257)
+		}
+	case vgnBeiying:
+		if page == 0xff02 && u == 2 {
+			return io(0x13, 20)
+		}
+	case akkoPower, atkKeyboard, vgnEvision:
 		if page == 0xff1c && u == 0x92 {
 			if m.protocol == akkoPower {
 				return io(4, 64)
 			}
 			if mi("01") {
+				if c.OutputLength == 64 {
+					return io(4, 64)
+				}
 				return io(4, 32)
 			}
 		}
@@ -240,7 +261,7 @@ func (ch powerChannel) exchange(key usbID, q []byte, match func([]byte) bool) ([
 	}
 	access, flags := uint32(syscall.GENERIC_READ|syscall.GENERIC_WRITE), uint32(syscall.FILE_FLAG_OVERLAPPED)
 	switch ch.model.protocol {
-	case ikbcPower, apexPower, dareuPower, keychronMouse:
+	case ikbcPower, apexPower, dareuPower, keychronMouse, thunderMiniPower:
 		access, flags = 0, 0
 	}
 	h, err := openPowerHID(ch.path, access, flags)
@@ -269,7 +290,7 @@ func (ch powerChannel) exchange(key usbID, q []byte, match func([]byte) bool) ([
 			return nil, errFrame
 		}
 		return packet, nil
-	case dareuPower, keychronMouse:
+	case dareuPower, keychronMouse, thunderMiniPower:
 		if ok, _, err := setFeature.Call(uintptr(h), uintptr(unsafe.Pointer(&packet[0])), uintptr(len(packet))); ok == 0 {
 			return nil, err
 		}
@@ -286,7 +307,11 @@ func (ch powerChannel) exchange(key usbID, q []byte, match func([]byte) bool) ([
 		}
 		return nil, errAsleep
 	}
-	return exchangeHIDReport(h, packet, len(packet), func(b []byte) bool { return len(b) == len(packet) && match(b) }, 850*time.Millisecond, nil)
+	timeout := 850 * time.Millisecond
+	if ch.model.protocol == atkKeyboard || ch.model.protocol == vgnEvision {
+		timeout = 2500 * time.Millisecond
+	}
+	return exchangeHIDReport(h, packet, len(packet), func(b []byte) bool { return len(b) == len(packet) && match(b) }, timeout, nil)
 }
 
 func (g *powerGroup) reader(p powerProtocol) (powerChannel, reportReader, error) {
@@ -346,13 +371,16 @@ func (g *powerGroup) devices() []device {
 			return readPowerChannel(g.id, g.key, m, ch.report, paired[p], read)
 		}
 		var d device
-		if !m.wired && (p == glwPower || p == atkKeyboard || p == compxKeyboard) {
+		slow := p == glwPower || p == atkKeyboard || p == vgnEvision || p == compxKeyboard || p == vgnBeiying
+		if !m.wired && slow {
 			d, err = slowKeyboards.query(g.id, time.Now(), sessionRecentlyActive(), probe)
 		} else {
 			d, err = probe()
 		}
 		if err == nil {
 			devices = append(devices, d)
+		} else if p == nearlinkInfo || p == thunderMiniPower || (m.kind == "键盘" && (slow || p == rainy75Power) && m.vendor != "generic") {
+			devices = append(devices, unavailablePower(g.id, g.key, m))
 		}
 	}
 	return devices

@@ -8,7 +8,7 @@ import mchose from '../assets/mchose.png'
 defineProps<{ vendor: Vendor }>()
 const icons: Partial<Record<Vendor, string>> = { razer, logitech, mchose, steelseries }
 const initials: Partial<Record<Vendor, string>> = {
-  keychron: 'K', aula: 'AU', ajazz: 'AJ', epomaker: 'EP', nuphy: 'Nu', ikbc: 'iK',
+  wobkey: 'W', thunderobot: 'TR', keychron: 'K', aula: 'AU', ajazz: 'AJ', epomaker: 'EP', nuphy: 'Nu', ikbc: 'iK',
   lofree: 'Lo', weikav: 'W', cidoo: 'C', monsgeek: 'MG', meletrix: 'M', redragon: 'RD',
   dareu: 'D', asus: 'AS', msi: 'MSI', akko: 'Ak', rk: 'RK',
 }

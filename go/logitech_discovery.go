@@ -1,6 +1,9 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 type logitechHIDCandidate struct {
 	path string
@@ -15,7 +18,7 @@ type logitechHIDGroup struct {
 }
 
 func logitechIdentification(g *logitechHIDGroup, id, name, reason string) device {
-	caps := mouseFeatures{BatteryReason: reason, DPIReason: reason, RateReason: reason, Notes: []string{reason}}
+	caps := mouseFeatures{DiscoveryFailed: true, DPIReadOnly: true, RateReadOnly: true, BatteryReason: reason, DPIReason: reason, RateReason: reason, Notes: []string{reason}}
 	kind := "鼠标"
 	if _, ok := logitechReceiver(g.pid); ok && id == g.id {
 		kind = "接收器"
@@ -32,7 +35,7 @@ func probeLogitechGroup(g *logitechHIDGroup, receiver receiverInfo, isReceiver b
 	var devices []device
 	addresses := []byte{0xff}
 	if g.pid == 0xc088 && !isReceiver {
-		addresses = []byte{1}
+		addresses = []byte{1, 0xff}
 	} else if !isReceiver && logitechWiredNames[g.pid] != "" {
 		addresses = []byte{0xff, 1}
 	}
@@ -62,6 +65,9 @@ func probeLogitechGroup(g *logitechHIDGroup, receiver receiverInfo, isReceiver b
 			continue
 		}
 		m, probeErr := probeLogitechEndpoint(t, g.pid, address, keyboardHint)
+		if probeErr != nil && pairing.Paired && receiver.Family == "lightspeed" && g.pid != 0xc54d && g.pid != 0xc54f {
+			m, probeErr = probeLogitechAt(logitechLongTransport{t}, address, false, keyboardHint)
+		}
 		id := g.id
 		if isReceiver {
 			id += fmt.Sprintf("#slot=%d", address)
@@ -72,14 +78,17 @@ func probeLogitechGroup(g *logitechHIDGroup, receiver receiverInfo, isReceiver b
 				pairing, _ = readLogitechPairing(t, address, receiver.Family)
 			}
 			if pairing.Paired && (pairing.Kind == "鼠标" || pairing.Kind == "轨迹球" || (g.includeKeyboards && pairing.Kind == "键盘")) {
-				if pairing.Identity != "" {
+				if !fastSlot && pairing.Identity != "" {
 					id += "#id=" + pairing.Identity
 				}
 				name := pairing.Name
 				if name == "" {
 					name = fmt.Sprintf("Logitech %s（槽位 %d）", pairing.Kind, address)
 				}
-				d := logitechIdentification(g, id, name, pairing.Kind+"当前不应答："+probeErr.Error())
+				if model := logitechWirelessNames[pairing.WPID]; model != "" && pairing.Kind == "鼠标" {
+					name = model
+				}
+				d := logitechIdentification(g, id, name, "接收器已配对，"+pairing.Kind+"未响应，请唤醒设备或检查电源。"+probeErr.Error())
 				d.Info.Kind = pairing.Kind
 				devices = append(devices, d)
 			}
@@ -103,8 +112,13 @@ func probeLogitechGroup(g *logitechHIDGroup, receiver receiverInfo, isReceiver b
 		if !m.IsMouse && !(g.includeKeyboards && m.Kind == "键盘") {
 			continue
 		}
-		if !isReceiver && address == 0xff && len(addresses) > 1 && m.dpiIndex == 0 && !m.features.Battery {
+		if !isReceiver && address == addresses[0] && len(addresses) > 1 && m.dpiIndex == 0 && !m.features.Battery {
 			continue
+		}
+		// 配对记录和在线设备的身份格式不同。仅将同一接收器、槽位和序列号用于恢复界面选择。
+		pairingID := ""
+		if pairing.Paired && strings.Contains(pairing.Identity, "/serial:") && (m.wirelessID == 0 || m.wirelessID == pairing.WPID) && pairing.Kind == m.Kind {
+			pairingID = id + "#id=" + pairing.Identity
 		}
 		if m.Identity != "" {
 			id += "#id=" + m.Identity
@@ -112,7 +126,7 @@ func probeLogitechGroup(g *logitechHIDGroup, receiver receiverInfo, isReceiver b
 		name := m.Name
 		if m.IsMouse {
 			name = m.gamingName(g.pid, pairing.WPID)
-			if name == logitechWiredNames[0xc094] || name == logitechWiredNames[0xc09b] {
+			if m.gpwModeModel() != 0 && name != logitechWiredNames[0xc0a8] {
 				m.prepareGPWControl()
 			}
 			if name == logitechWiredNames[0xc0a8] {
@@ -124,7 +138,7 @@ func probeLogitechGroup(g *logitechHIDGroup, receiver receiverInfo, isReceiver b
 		if name == "" {
 			name = g.name
 		}
-		devices = append(devices, device{ID: id, VID: 0x046d, PID: g.pid, Info: modelInfo{Name: name, Kind: m.Kind, Connection: g.connection}, Backend: m})
+		devices = append(devices, device{ID: id, VID: 0x046d, PID: g.pid, Info: modelInfo{Name: name, Kind: m.Kind, Connection: g.connection}, Backend: m, pairingID: pairingID})
 		if !isReceiver || (fastSlot && receiver.MaxDevices == 1) {
 			break
 		}

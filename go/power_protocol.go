@@ -18,6 +18,17 @@ func powerDevice(id string, key usbID, m powerModel, connection string, r readin
 		Backend: &mouseSnapshot{battery: r, capabilities: f}}
 }
 
+// 只为已确认型号的电量接口保留离线行，不能据此开放写入。
+func unavailablePower(id string, key usbID, m powerModel) device {
+	conn := "无线接收器"
+	if m.wired {
+		conn = "有线"
+	}
+	reason := "未收到有效电量，请唤醒设备或关闭占用接口的软件后刷新。"
+	return device{ID: id, VID: key.vid, PID: key.pid, Vendor: m.vendor, Info: modelInfo{Name: m.name, Kind: m.kind, Connection: conn},
+		Caps: &mouseFeatures{DiscoveryFailed: true, DPIReadOnly: true, RateReadOnly: true, BatteryReason: reason, DPIReason: reason, RateReason: reason, Notes: []string{reason}}}
+}
+
 func powerModelForProduct(key usbID, product string) (powerModel, bool) {
 	m, ok := powerModels[key]
 	if !ok {
@@ -26,12 +37,23 @@ func powerModelForProduct(key usbID, product string) (powerModel, bool) {
 	product = strings.TrimSpace(cleanLogitechText(product))
 	upper := strings.ToUpper(product)
 	switch m.protocol {
+	case thunderMiniPower:
+		return m, thunderMiniName(product)
 	case atkKeyboard:
-		switch {
-		case key.pid == 0x5055 && upper == "ATK V75X":
-		case key.pid == 0x5088 && upper == "ATK V75X 2.4G DONGLE":
-		case key.pid == 0x5088 && upper == "VGN N75 PRO 2.4G DONGLE":
-			m.vendor, m.name = "vgn", "VGN N75 Pro"
+		// Evision 设备共享 PID，只有已知产品名才查询。VGN 用 06 子命令。
+		const suffix = " 2.4G DONGLE"
+		if strings.HasSuffix(upper, suffix) == m.wired {
+			return m, false
+		}
+		model := strings.TrimSuffix(upper, suffix)
+		switch model {
+		case "ATK V75X":
+		case "VXE V75X":
+			m.vendor, m.name = "vxe", model
+		case "VGN S99", "VGN V98PRO V2", "VGN V98 PRO", "VGN V98PRO", "VGN N75 PRO", "VGN VXE75 V2", "VGN VXE75":
+			m.vendor, m.name, m.protocol = "vgn", model, vgnEvision
+		case "VXE V87", "VXE V87 RGB":
+			m.vendor, m.name, m.protocol = "vxe", model, vgnEvision
 		default:
 			return m, false
 		}
@@ -50,6 +72,8 @@ func powerModelForProduct(key usbID, product string) (powerModel, bool) {
 		}
 		if m.vendor == "generic" || m.vendor == "mchose" {
 			switch {
+			case thunderBrand(upper):
+				m.vendor = "thunderobot"
 			case strings.Contains(upper, "AULA"), strings.Contains(upper, "狼蛛"):
 				m.vendor = "aula"
 			case strings.Contains(upper, "AJAZZ"), strings.Contains(upper, "黑爵"):
@@ -78,6 +102,12 @@ func sumPower(b []byte) (sum byte) {
 
 func powerRequest(p powerProtocol, pid uint16, report byte) []byte {
 	switch p {
+	case nearlinkInfo:
+		return []byte{11, 0x13, 0, 0}
+	case thunderMiniPower:
+		return []byte{3, 0x87, 0, 0, 1, 0, 2, 0}
+	case nuphyIOPower:
+		return []byte{0, 0x55, 5, 0, 0x21, 1, 0x20, 0, 0}
 	case sonixPower:
 		q := make([]byte, 33)
 		q[1], q[2], q[32] = 0x20, 1, 0x21
@@ -88,9 +118,20 @@ func powerRequest(p powerProtocol, pid uint16, report byte) []byte {
 		q := make([]byte, 20)
 		q[0], q[1], q[19] = 0x13, 0x4a, 0x5d
 		return q
-	case atkKeyboard:
+	case rainy75Power:
+		return []byte{0, 0xbe, 0xbb, 4, 0xed}
+	case vgnBeiying:
+		q := make([]byte, 20)
+		q[0], q[1], q[2] = 0x13, 0x4a, 1
+		q[19] = sumPower(q[:19])
+		return q
+	case atkKeyboard, vgnEvision:
 		seq := powerSequence.Add(1)
-		return []byte{4, byte(seq), byte(seq >> 8), 0x1a}
+		q := []byte{4, byte(seq), byte(seq >> 8), 0x1a}
+		if p == vgnEvision {
+			q = append(q, 6)
+		}
+		return q
 	case glwPower:
 		return []byte{0, 0x55, 5, 0, 56, 56}
 	case akkoPower:
@@ -129,8 +170,24 @@ func parsePower(p powerProtocol, pid uint16, q, b []byte) (reading, error) {
 	var r reading
 	var level byte
 	switch p {
+	case nearlinkInfo:
+		if len(b) != 64 || b[0] != 11 || b[1] != 0x13 || b[3] != 0 || b[4] > 7 || b[17] > 1 || b[20] > 1 {
+			return r, errFrame
+		}
+		level = b[18]
+		r.ChargeKnown, r.Charging = true, b[20] == 0 && level < 100 && b[17] == 1
+	case thunderMiniPower:
+		if len(b) != 64 || len(q) != 8 || !bytes.Equal(b[:8], q) {
+			return r, errFrame
+		}
+		level = b[8]
+	case nuphyIOPower:
+		if len(b) != 65 || !bytes.Equal(b[1:4], []byte{0xaa, 5, 0}) || !bytes.Equal(b[5:9], []byte{1, 0x20, 0, 0}) || sumPower(b[5:]) != b[4] {
+			return r, errFrame
+		}
+		level, r.ChargeKnown, r.Charging = b[9]&127, true, b[9]&128 != 0
 	case sonixPower:
-		if len(b) != 33 || !bytes.Equal(b[:4], []byte{0, 0x20, 1, 0}) {
+		if len(b) != 33 || !bytes.Equal(b[:4], []byte{0, 0x20, 1, 0}) || bytes.Equal(q, b) {
 			return r, errFrame
 		}
 		level = b[4]
@@ -148,8 +205,18 @@ func parsePower(p powerProtocol, pid uint16, q, b []byte) (reading, error) {
 			return r, errFrame
 		}
 		level, r.ChargeKnown, r.Charging = b[5], true, b[6]>>4 == 1
-	case atkKeyboard:
-		if len(b) != 32 || len(q) != 4 || !bytes.Equal(q, b[:4]) || b[5] != 0 || b[6] != 0 || b[9] > 2 {
+	case rainy75Power:
+		if len(b) != 257 || b[1] != 0xbe || b[2] != 0xbb || (b[3] != 6 && b[3] != 10 && b[3] != 14) || b[b[3]] != 0xed || b[5] > 2 {
+			return r, errFrame
+		}
+		level, r.ChargeKnown, r.Charging = b[4], true, b[5] == 2
+	case vgnBeiying:
+		if len(b) != 20 || b[1] != 0x4a || bytes.Equal(q, b) {
+			return r, errFrame
+		}
+		level = b[5]
+	case atkKeyboard, vgnEvision:
+		if (len(b) != 32 && len(b) != 64) || len(q) < 4 || !bytes.Equal(q[:4], b[:4]) || b[5] != 0 || b[6] != 0 || b[9] > 2 {
 			return r, errFrame
 		}
 		level, r.ChargeKnown, r.Charging = b[8], true, b[9] != 0
@@ -237,7 +304,7 @@ func parsePower(p powerProtocol, pid uint16, q, b []byte) (reading, error) {
 	if level > 100 {
 		return reading{}, errFrame
 	}
-	if level == 0 && !r.Charging {
+	if level == 0 && !r.Charging && p != nuphyIOPower {
 		return reading{}, errAsleep
 	}
 	r.Percent = int(level)

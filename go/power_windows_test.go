@@ -32,7 +32,8 @@ func TestKeyboardPollWhileIdleAndAfterReconnect(t *testing.T) {
 	}
 	check(0, false, false, 0)
 	check(time.Second, true, false, 1)
-	check(30*time.Second, true, false, 1)
+	check(5*time.Second, true, false, 1)
+	check(6*time.Second, true, true, 2)
 	check(65*time.Second, true, true, 2)
 	check(3*time.Minute, false, true, 2)
 	check(12*time.Minute, false, false, 2)

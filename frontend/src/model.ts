@@ -21,8 +21,8 @@ export function validateDPIInput(d: MouseDevice, xText: string, yText: string, l
   const x = integer(xText), y = linked || !c.separateAxes ? x : integer(yText)
   if (x === null || y === null) return { value: null, error: '请输入完整的正整数 DPI。' }
   if (!inDPIRanges(x, c.dpiRanges)) return { value: null, error: c.controlMode === 'onboard' ? '自定义 DPI 请切换到主机模式' : 'DPI 不在设备允许的范围内，或不符合步长。' }
-  // 部分设备的 Y 轴范围独立；原生后端使用它实际读取的 Y 轴能力再次校验。
-  if (!linked && c.separateAxes && y < 1) return { value: null, error: '请输入 Y 轴 DPI。' }
+  // R1 SE 系列两轴共用同一组步长。其他设备可能单独报告 Y 轴范围，由后端按实测能力校验。
+  if ((d.vendor === 'vxe' || d.vendor === 'atk') && !inDPIRanges(y, c.dpiRanges)) return { value: null, error: 'Y 轴 DPI 不在设备允许的范围内，或不符合步长。' }
   return { value: { x, y }, error: '' }
 }
 export function validateRateInput(d: MouseDevice, rate: number | null): Validation<number> {

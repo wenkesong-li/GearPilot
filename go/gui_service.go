@@ -26,6 +26,7 @@ type guiSnapshot struct {
 	Devices   []guiDevice      `json:"devices"`
 }
 type guiDevice struct {
+	pairingID    string
 	Board        string          `json:"board,omitempty"`
 	Kind         string          `json:"kind"`
 	ID           string          `json:"id"`
@@ -267,7 +268,7 @@ func guiReadDevice(d device) guiDevice {
 	for _, v := range f.DPIRanges {
 		cap.DPIRanges = append(cap.DPIRanges, guiDPIRange{v.Min, v.Max, v.Step})
 	}
-	result := guiDevice{Kind: kind, ID: d.ID, Name: deviceName(d), Vendor: "razer", Connection: d.Info.Connection, VID: deviceVID(d), PID: d.PID, Status: "identified", Capabilities: cap, Notes: append([]string{}, f.Notes...)}
+	result := guiDevice{pairingID: d.pairingID, Kind: kind, ID: d.ID, Name: deviceName(d), Vendor: "razer", Connection: d.Info.Connection, VID: deviceVID(d), PID: d.PID, Status: "identified", Capabilities: cap, Notes: append([]string{}, f.Notes...)}
 	if kind == "keyboard" && d.configure != nil {
 		result.Board = d.Board
 	}
@@ -281,6 +282,9 @@ func guiReadDevice(d device) guiDevice {
 		result.Vendor = "mchose"
 	}
 	result.Battery.Error = guiError(r.Err)
+	if r.Err == errUnsupported && f.BatteryReason != "" {
+		result.Battery.Error = f.BatteryReason
+	}
 	if r.Err == nil {
 		result.Battery.Level = r.Reading.Level
 		result.Battery.ChargeText = r.Reading.ChargeText
@@ -319,6 +323,9 @@ func guiReadDevice(d device) guiDevice {
 	}
 	if result.Board != "" || (f.Battery && r.Err == nil) || (result.DPI.X != nil) || (result.Rate.Hz != nil) {
 		result.Status = "online"
+	} else if result.Status == "unavailable" {
+		result.Capabilities.DPIReadOnly, result.Capabilities.RateReadOnly = true, true
+		result.Capabilities.ControlMode = ""
 	}
 	return result
 }

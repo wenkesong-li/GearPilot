@@ -182,9 +182,20 @@ func inspectExtraHID(info uintptr, d *deviceInfoData, path string, key usbID, gr
 		return
 	}
 	defer freePreparsed.Call(prep)
+	if key == (usbID{0x373b, 0x111a}) && (!hasUSBInterface(strings.ToLower(path), "mi_01") || caps.FeatureLength != 0) {
+		return
+	}
 	name := hidProductName(h)
 	vendor := extraProductVendor(key.vid, name)
 	profile, known := extraMice[key]
+	if key.vid == 0x3554 {
+		manufacturer := hidString(h, getManufacturer)
+		if ml6, ok := thunderML6(key, name, manufacturer); ok {
+			profile, known = ml6, true
+		} else if thunderBrand(name) || thunderBrand(manufacturer) {
+			return
+		}
+	}
 	if key.vid == 0x0bda {
 		profile.name = realtekMouse(name)
 	}
@@ -283,6 +294,21 @@ func (g *extraGroup) probe() device {
 	if !ok {
 		return unavailable("设备描述符已变化，请重新扫描", true)
 	}
+	if g.profile.vendor == "thunderobot" {
+		if _, ok := thunderML6(g.key, hidProductName(h), hidString(h, getManufacturer)); !ok {
+			return unavailable("鼠标标识已变化，请重新扫描", true)
+		}
+	}
+	if protocol == compX && a9Compx(g.key) {
+		d := g.probeA9HID(h)
+		retained = d.Backend != nil
+		return d
+	}
+	if protocol == compX && g.profile.vendor == "vxe" && r1PowerDevice(g.key) {
+		d := g.probeR1HID(h)
+		retained = d.Backend != nil
+		return d
+	}
 	read := func(q []byte, match func([]byte) bool) ([]byte, error) {
 		if protocol == compXSplit {
 			return g.readSplit(h, q, match)
@@ -290,7 +316,7 @@ func (g *extraGroup) probe() device {
 		if spec.feature {
 			return readExtraFeature(h, protocol, q, match)
 		}
-		if !validExtraQuery(protocol, q) {
+		if !validExtraQuery(protocol, q) && !(protocol == compX && newCompXReceiver(g.key) && bytes.Equal(q, r1Packet(3, 0, 0, nil))) {
 			return nil, errUnsupported
 		}
 		timeout := 450 * time.Millisecond
@@ -298,7 +324,11 @@ func (g *extraGroup) probe() device {
 			// V3 无线接收器唤醒后可能延迟约一秒才返回设备信息。
 			timeout = 1500 * time.Millisecond
 		}
-		return exchangeHIDReport(h, q, spec.size, match, timeout, nil)
+		b, err := exchangeHIDReport(h, q, spec.size, match, timeout, nil)
+		if err != nil && g.key == (usbID{0x373b, 0x12a7}) && bytes.Equal(q, batteryQuery(compX)) {
+			return readHIDResponse(h, 17, match, 900*time.Millisecond, nil, func(time.Time) error { return sendATKControl(h, q) })
+		}
+		return b, err
 	}
 	d := readExtraMouse(g.id, g.key, g.profile, read, long)
 	if protocol != compX || !isF1Pro(g.key) || g.profile.vendor != "vgn" {
@@ -325,18 +355,7 @@ func (g *extraGroup) probe() device {
 		if !(q[4] == 4 && q[5] == 2 && q[6] < 6 && q[6]+q[7] == 0x55) && !(q[4] >= 12 && q[4] <= 32 && q[4]%4 == 0 && q[5] == 4 && sumBytes(q[6:10]) == 0x55) {
 			return errUnsupported
 		}
-		tx, err := startHIDIO(h, append([]byte(nil), q...), true)
-		if err != nil {
-			return err
-		}
-		defer tx.close()
-		if err := waitHIDTransfer(tx, time.Now().Add(700*time.Millisecond)); err != nil {
-			return err
-		}
-		if int(tx.n) != len(q) {
-			return errFrame
-		}
-		return nil
+		return sendCompXReport(h, q)
 	}
 	f1, err := newF1Mouse(s, configRead, write, func() error { return syscall.CloseHandle(h) })
 	if err != nil {
@@ -347,6 +366,52 @@ func (g *extraGroup) probe() device {
 	d.Caps = nil
 	d.Backend = f1
 	return d
+}
+
+func sendCompXReport(h syscall.Handle, q []byte) error {
+	tx, err := startHIDIO(h, append([]byte(nil), q...), true)
+	if err != nil {
+		return err
+	}
+	defer tx.close()
+	if err := waitHIDTransfer(tx, time.Now().Add(700*time.Millisecond)); err != nil {
+		return err
+	}
+	if int(tx.n) != len(q) {
+		return errFrame
+	}
+	return nil
+}
+
+func (g *extraGroup) probeR1HID(h syscall.Handle) device {
+	// 首包按常规异步方式读取。唤醒后未应答时改用先完成输出、再读取输入的顺序。
+	retryPower := false
+	read := func(q []byte, match func([]byte) bool) ([]byte, error) {
+		if !validR1Read(g.key, q) {
+			return nil, errUnsupported
+		}
+		if q[1] == 4 && retryPower {
+			if err := flushWindowsHIDInput(h); err != nil {
+				return nil, err
+			}
+			if err := sendCompXReport(h, q); err != nil {
+				return nil, err
+			}
+			// 已清过输入队列。此处再次清理会丢掉刚收到的无线答复。
+			return readHIDResponse(h, 17, match, 1300*time.Millisecond,
+				func(syscall.Handle) error { return nil }, func(time.Time) error { return nil })
+		}
+		b, err := exchangeHIDReport(h, q, 17, match, 850*time.Millisecond, nil)
+		retryPower = q[1] == 4 && err != nil
+		return b, err
+	}
+	write := func(q []byte) error {
+		if !validR1Write(g.key, q) || !extraMatches(h, g.key) {
+			return errUnsupported
+		}
+		return sendCompXReport(h, q)
+	}
+	return probeR1(g.id, g.key, g.profile, read, write, func() error { return syscall.CloseHandle(h) })
 }
 
 func splitInput(prep uintptr, caps hidCaps) bool {

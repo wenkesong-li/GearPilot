@@ -32,6 +32,15 @@ describe('设备报告的设置边界', () => {
     expect(validateDPIInput(d, '16000', '', true).value).toEqual({ x: 16000, y: 16000 })
     for (const invalid of ['', '8e2', '800.5', '0', '-800', '65536']) expect(validateDPIInput(d, invalid, '800', false).value).toBeNull()
   })
+  test('VXE R1 SE+ 两轴都遵守 10000 DPI 前后的不同步长', () => {
+    const d = device()
+    d.vendor = 'vxe'
+    d.capabilities.dpiRanges = [{ min: 200, max: 10000, step: 50 }, { min: 10100, max: 18000, step: 100 }]
+    expect(validateDPIInput(d, '9950', '10100', false).value).toEqual({ x: 9950, y: 10100 })
+    expect(validateDPIInput(d, '1600', '10050', false).error).toContain('Y 轴')
+    expect(validateDPIInput(d, '1600', '10050', true).value).toEqual({ x: 1600, y: 1600 })
+    expect(validateDPIInput(d, '18000', '18100', false).value).toBeNull()
+  })
   test('只读、设备离线、不可用档位均不能触发设置', () => {
     const d = device()
     d.capabilities.dpiReadOnly = true

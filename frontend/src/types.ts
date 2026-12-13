@@ -1,7 +1,7 @@
 import type { KeyboardCommand, KeyboardState } from './keyboard'
 import type { Board, BoardCommand, BoardReply } from './board75'
 export const vendorNames = {
-  cherry: '樱桃', razer: '雷蛇', logitech: '罗技', mchose: '迈从', steelseries: '赛睿',
+  wobkey: 'WOBKEY', thunderobot: '雷神', cherry: '樱桃', razer: '雷蛇', logitech: '罗技', mchose: '迈从', steelseries: '赛睿',
   vgn: 'VGN', vxe: 'VXE', atk: 'ATK', asus: '华硕', keychron: 'Keychron', aula: '狼蛛',
   ajazz: '黑爵', dareu: '达尔优', nuphy: 'NuPhy', rk: 'RK', epomaker: 'EPOMAKER',
   ikbc: 'iKBC', lofree: '洛斐', redragon: '红龙', msi: '微星', akko: 'Akko',

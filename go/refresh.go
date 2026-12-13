@@ -25,7 +25,7 @@ func (m *batteryMonitor) refreshDelay() time.Duration {
 }
 
 // 应用在鼠标休眠时启动，首次快照可能只含接收器或配对槽。
-// 仅把未解析的标识补全为同一接口唯一在线的子设备。已解析的身份永远按完整 ID 恢复。
+// 恢复同一接口唯一在线的子设备，或按完整配对标识恢复。不能按型号猜测。
 func (m *batteryMonitor) selectDevice(id string) {
 	if id == m.selected {
 		return
@@ -33,7 +33,8 @@ func (m *batteryMonitor) selectDevice(id string) {
 	m.selected = id
 	m.unresolved = false
 	d := m.current()
-	if d.ID != "" && d.Status != "online" && !strings.Contains(id, "#id=") && !strings.Contains(id, "#model=") {
+	paired := strings.Contains(id, "#id=wpid:") && strings.Contains(id, "/serial:")
+	if d.ID != "" && d.Status != "online" && (paired || (!strings.Contains(id, "#id=") && !strings.Contains(id, "#model="))) {
 		m.unresolved = true
 	}
 }
@@ -51,7 +52,9 @@ func (m *batteryMonitor) resolveSelection() *selectionChange {
 	var match string
 	for _, d := range m.devices {
 		suffix, ok := strings.CutPrefix(d.ID, m.selected)
-		if !ok || !(strings.HasPrefix(suffix, "#id=") || strings.HasPrefix(suffix, "#slot=") || strings.HasPrefix(suffix, "#model=")) {
+		samePairing := d.pairingID != "" && d.pairingID == m.selected
+		child := ok && (strings.HasPrefix(suffix, "#id=") || strings.HasPrefix(suffix, "#slot=") || strings.HasPrefix(suffix, "#model=") || strings.HasPrefix(suffix, "#paired="))
+		if !samePairing && !child {
 			continue
 		}
 		if match != "" || d.Status != "online" {

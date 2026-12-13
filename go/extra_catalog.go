@@ -120,10 +120,16 @@ func buildMouseProfiles() map[usbID]usbMouseProfile {
 	add(compX, "VXE R1 Pro / Pro Max", 0x3554, 0xf58c, 0xf58a)
 	add(compX, "VXE R1 / SE / SE+", 0x3554, 0xf58f, 0xf58e)
 	add(compX, "VXE R1 SE+", 0x373b, 0, 0x1085)
+	add(compX, "VXE R1 SE", 0x373b, 0, 0x10c9)
 	add(compX, "VXE MAD R", 0x373b, 0x103f, 0x104d)
 	add(compX, "VXE MAD R Major Plus", 0x373b, 0x104c, 0x1040)
 	add(compX, "ATK F1 Ultimate", 0x373b, 0x102e, 0x1031)
 	add(compX, "ATK A9 Ultimate", 0x373b, 0x11b6, 0x11d9)
+	add(compX, "ATK 共用 8K 接收器", 0x373b, 0, 0x1278)
+	add(compX, "ATK A9 Air 8K 接收器", 0x373b, 0, 0x1279)
+	add(compX, a9AirPlusName, 0x373b, 0x127f, 0)
+	add(compX, a9AirPlusName, 0x373b, 0x1293, 0)
+	add(atkNano, a9AirPlusName, 0x373b, 0x1288, 0)
 	add(compX, "ATK X1 Pro", 0x373b, 0, 0x1088)
 	add(compX, "ATK X1 Pro Max", 0x373b, 0, 0x1089)
 	add(compX, "ATK F1 Pro Max", 0x373b, 0, 0x1086)
@@ -132,5 +138,12 @@ func buildMouseProfiles() map[usbID]usbMouseProfile {
 	for _, pid := range []uint16{0x1216, 0x1263, 0x1264, 0x12dc, 0x133f} {
 		add(atkNano, "ATK NANO 接收器", 0x373b, 0, pid)
 	}
+	for pid, name := range loadATKPowerNames() {
+		add(compX, name, 0x373b, pid, 0)
+	}
+	add(compX, "VGN 蜻蜓 F2 Ultra+", 0x3554, 0, 0xfb49)
+	add(compX, "ATK 共用 8K 接收器", 0x373b, 0, 0x101b)
+	add(compX, "ATK 共用 8K 接收器", 0x373b, 0, 0x111a)
+	add(compX, "ATK 共用 8K NANO 接收器", 0x373b, 0, 0x11fe)
 	return profiles
 }

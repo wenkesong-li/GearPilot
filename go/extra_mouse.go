@@ -49,13 +49,23 @@ func extraIdentification(id string, key usbID, p usbMouseProfile, reason string,
 	return device{ID: id, Vendor: p.vendor, VID: key.vid, PID: key.pid, Info: info, Caps: &f}
 }
 
+func newCompXReceiver(key usbID) bool {
+	return key == (usbID{0x3554, 0xfb49}) || key.vid == 0x373b && (key.pid == 0x101b || key.pid == 0x111a || key.pid == 0x11fe)
+}
+
 func readExtraMouse(id string, key usbID, profile usbMouseProfile, read reportReader, longFeature bool) device {
 	s := &mouseSnapshot{}
 	reason := "当前接口只提供电量信息"
 	s.capabilities = mouseFeatures{Battery: true, DPIReadOnly: true, RateReadOnly: true, DPIReason: reason, RateReason: reason,
 		Notes: []string{"实验性只读支持，休眠时可能无法取得读数"}}
 	var err error
-	if profile.protocol == mchoseClassic {
+	if profile.protocol == compX && newCompXReceiver(key) {
+		state, e := r1Query(read, 3, 0, 0)
+		if e == nil && state[0] == 0 {
+			return extraIdentification(id, key, profile, "接收器已连接，请唤醒鼠标后刷新。", true)
+		}
+		s.battery, err = r1Battery(read)
+	} else if profile.protocol == mchoseClassic {
 		var model usbID
 		model, err = s.readClassic(key, profile.receiver, read, longFeature)
 		if m, ok := classicModels[model]; ok && err == nil {

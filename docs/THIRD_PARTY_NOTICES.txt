@@ -1,4 +1,4 @@
-GearPilot 6.0.0 第三方许可
+GearPilot 6.2.0 第三方许可
 
 Vue
 ============================================================
@@ -1362,6 +1362,28 @@ https://github.com/wushuai0802/myfinder-device-battery/tree/main/engine/provider
 https://github.com/OpenMouse-Project/mouse-protocol
 The ATK, VGN and VXE labels in the application are typeset text.
 
+ATK A9 Air 大师版+ · Windows 8K receiver battery capture and PAW3955Master settings
+ATK / VXE model names and USB IDs were cross-checked with the OpenMouse catalog below.
+CompX receiver IDs, SONiX keyboard IDs and NuPhyIO battery frames were checked against Wireless Device Battery Monitor.
+https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/904ebad879192a3b506772aec81640d40db61de5/src/drivers/compx_extra.rs
+https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/904ebad879192a3b506772aec81640d40db61de5/src/drivers/sonix.rs
+https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/904ebad879192a3b506772aec81640d40db61de5/src/drivers/nuphy.rs
+https://github.com/sdparklab/Voltide/blob/HEAD/src/Providers/ATKA9AiraddProvider.cs
+https://github.com/OpenMouse-Project/mouse-protocol/blob/main/src/drivers/atk/device-catalog.generated.ts
+https://github.com/OpenMouse-Project/mouse-protocol/blob/main/src/drivers/atk/hid.ts
+https://github.com/OpenMouse-Project/mouse-protocol/blob/main/src/atk/index.ts
+
+VXE R1 SE / SE+ receiver support
+The Go implementation uses published HID observations and protocol descriptions.
+Windows battery reports on 373B:1085 and 373B:10C9
+https://github.com/ivancacic/vxe-battery-tray/blob/main/PROTOCOL.md
+https://github.com/renanleonel/windows-taskbar-battery/blob/main/src/vxe.rs
+Model identification, field checksums, paired DPI stages and the rate block
+https://github.com/mAbhishek0/vxe-r1se-plus-driver-decomp/blob/main/R1SE_Portable/docs/PROTOCOL.md
+PAW3395SE encoding and receiver identification
+https://github.com/OpenMouse-Project/mouse-protocol/blob/main/src/atk/index.ts
+https://github.com/OpenMouse-Project/mouse-protocol/blob/main/src/drivers/atk/hid.ts
+
 CHERRY 无线键盘电量读取和 MX 8.3 TKL 管理（6.0.0）
 本程序使用 Go 独立实现设备通信。以下资料用于核对设备标识、接口限制、布局与配置字段。程序和安装包不包含厂商软件、配置资源、键盘图片或下列项目的代码。
 CHERRY MX 8.3 TKL 无线键盘官方手册（Fn 组合键、三组配置、灯效和恢复操作）
@@ -1401,7 +1423,16 @@ https://creativecommons.org/licenses/by-sa/4.0/
 GearPilot 的 Go 实现参考下列公开的协议说明、报文、接口和型号表。品牌名称用于标识兼容设备。
 HaloBattery — 多品牌接收器报文、设备实测和固件限制
 https://github.com/HeyOkay/HaloBattery/blob/3c325277767f73c5fe8ed639d0428bb901940454/docs/protocols.md
+ThundeRobot 官方网页驱动（设备标识、只读报文格式参考）
+https://www.thunderobot.com/ML6PRO/cfg.json
+https://www.thunderobot.com/ML8/
+https://www.thunderobot.com/ML903mini8K/
+https://www.thunderobot.com/MLX/Config/env-models.json
+https://www.thunderobot.com/X7s/Config/env-models.json
+https://www.thunderobot.com/VIC68SE/
+
 Wireless Device Battery Monitor — 多品牌键鼠协议和接口适配
+新增参考 evision.rs、vgn_beiying.rs 和 rainy75v2.rs 中的产品标识与电量帧。
 https://github.com/ferloom/Wireless-Device-Battery-Monitor/tree/904ebad879192a3b506772aec81640d40db61de5/src/drivers
 Solaar — Logitech HID++ 设备类型与电量功能
 https://github.com/pwr-Solaar/Solaar/blob/master/lib/logitech_receiver/hidpp20.py

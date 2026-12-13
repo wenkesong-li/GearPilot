@@ -41,7 +41,7 @@ func logitechCollection(pid, page, usage uint16, bluetooth bool) bool {
 }
 
 func (m *logitechMouse) gamingName(usbPID, pairedPID uint16) string {
-	name := strings.ToUpper(strings.ReplaceAll(m.Name, " ", ""))
+	name := strings.NewReplacer(" ", "", "-", "", "_", "", "™", "", "®", "").Replace(strings.ToUpper(m.Name))
 	if strings.Contains(name, "SUPERLIGHT2SE") {
 		return "PRO X SUPERLIGHT 2 SE"
 	}
@@ -53,6 +53,20 @@ func (m *logitechMouse) gamingName(usbPID, pairedPID uint16) string {
 	// 部分 GPW5 的固件名称含两个连续的 I。
 	if strings.Contains(name, "X2SUPERSTRIKE") || strings.Contains(name, "X2SUPERSTRIIKE") {
 		return logitechWiredNames[0xc0a8]
+	}
+	switch strings.TrimPrefix(name, "LOGITECH") {
+	case "GPROWIRELESS", "PROWIRELESS", "PROWIRELESSGAMINGMOUSE", "GPROWIRELESSGAMINGMOUSE":
+		return logitechWiredNames[0xc088]
+	case "PROXSUPERLIGHT", "GPROXSUPERLIGHT":
+		return logitechWiredNames[0xc094]
+	case "PROXSUPERLIGHT2", "GPROXSUPERLIGHT2":
+		return logitechWiredNames[0xc09b]
+	case "PROXSUPERLIGHT2C", "GPROXSUPERLIGHT2C":
+		return logitechWiredNames[0xc09f]
+	case "PROXSUPERLIGHT2DEX", "GPROXSUPERLIGHT2DEX":
+		return logitechWiredNames[0xc0a0]
+	case "PRO2LIGHTSPEED", "GPRO2LIGHTSPEED":
+		return logitechWiredNames[0xc09a]
 	}
 	if m.Name == "Logitech HID++ 设备" || m.Name == "" {
 		return logitechWirelessNames[pairedPID]

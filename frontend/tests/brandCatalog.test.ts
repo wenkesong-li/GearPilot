@@ -13,6 +13,13 @@ test('品牌搜索支持中英文、大小写和设备类型，目录覆盖全�
   expect(findBrands('mouse', 'MX Keys')).toEqual([])
   expect(findBrands('mouse', 'Keris').map(b => b.vendor)).toContain('asus')
   expect(findBrands('keyboard', 'GPW')).toEqual([])
+  for (const model of ['GPW1', 'GPW2', 'GPW3', 'GPW4', 'GPW5']) {
+    expect(findBrands('mouse', model).map(b => b.vendor)).toContain('logitech')
+  }
+  for (const model of ['雷神', 'ThundeRobot', 'ML9 Mini', 'X7s']) {
+    expect(findBrands('mouse', model).map(b => b.vendor)).toContain('thunderobot')
+  }
+  expect(findBrands('keyboard', 'VIC68 SE').map(b => b.vendor)).toContain('thunderobot')
 })
 
 test('混合键盘报告只接收只读电量，未知蓝牙 VID 不推断品牌或板载管理', () => {
@@ -35,4 +42,11 @@ test('混合键盘报告只接收只读电量，未知蓝牙 VID 不推断品牌
   expect(JSON.stringify(deviceReport(d))).not.toContain('MX 8.3')
   d.capabilities.dpiReadOnly = false
   expect(isSnapshot(snapshot([d]))).toBe(false)
+})
+
+test('新增型号、USB 标识与设备类型筛选', () => {
+  expect(findBrands('mouse', '373B:127E').map(b => b.vendor)).toEqual(['atk'])
+  expect(findBrands('mouse', 'R1SE+ Silent')[0]?.mouse).toContain('VXE R1SE+ Silent')
+  expect(findBrands('keyboard', 'Kick75 IO').map(b => b.vendor)).toEqual(['nuphy'])
+  expect(findBrands('keyboard', '373B:127E')).toEqual([])
 })

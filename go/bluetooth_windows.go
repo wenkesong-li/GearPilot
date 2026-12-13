@@ -71,6 +71,9 @@ func bluetoothKind(categories []byte, class []byte) string {
 func bluetoothVendor(name string) string {
 	// 名称仅用于显示品牌，不能据此授权厂商协议。
 	first, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(name)), " ")
+	if thunderBrand(name) {
+		return "thunderobot"
+	}
 	switch first {
 	case "logitech", "logi", "罗技":
 		return "logitech"
@@ -82,7 +85,7 @@ func bluetoothVendor(name string) string {
 		return "mchose"
 	case "rog", "asus":
 		return "asus"
-	case "keychron", "nuphy", "razer", "atk", "rk", "epomaker", "steelseries", "lofree", "ikbc", "akko", "dareu", "msi", "redragon", "monsgeek", "cidoo", "weikav", "meletrix", "vgn", "vxe":
+	case "wobkey", "keychron", "nuphy", "razer", "atk", "rk", "epomaker", "steelseries", "lofree", "ikbc", "akko", "dareu", "msi", "redragon", "monsgeek", "cidoo", "weikav", "meletrix", "vgn", "vxe":
 		return first
 	}
 	return "generic"

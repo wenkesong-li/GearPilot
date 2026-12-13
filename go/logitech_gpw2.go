@@ -15,10 +15,47 @@ type gpw2Profile struct {
 	slots  [5]int
 }
 
+// 只使用 0003 返回的实际型号。接收器 PID 和 USB 产品名都不能授权模式切换。
+func (m *logitechMouse) gpwModeModel() uint16 {
+	pid := m.wiredID
+	var wirelessModel uint16
+	switch m.wirelessID {
+	case 0x4079:
+		wirelessModel = 0xc088
+	case 0x4093:
+		wirelessModel = 0xc094
+	case 0x40a9:
+		wirelessModel = 0xc09b
+	case 0x40b8:
+		wirelessModel = 0xc0a0
+	case 0x40bd:
+		return 0
+	}
+	if pid == 0 {
+		pid = wirelessModel
+	}
+	if wirelessModel != 0 && pid != wirelessModel {
+		return 0
+	}
+	switch pid {
+	case 0xc088, 0xc094:
+		if m.dpiFeature == 0x2201 {
+			return pid
+		}
+	case 0xc09b, 0xc09f, 0xc0a0:
+		if m.dpiFeature == 0x2202 {
+			return pid
+		}
+	case 0xc09a:
+		if m.dpiFeature == 0x2201 || m.dpiFeature == 0x2202 {
+			return pid
+		}
+	}
+	return 0
+}
+
 func (m *logitechMouse) gpwControl() (byte, byte, error) {
-	gpw2 := m.dpiFeature == 0x2201 && (m.wiredID == 0xc094 || m.wirelessID == 0x4093)
-	gpw3 := m.dpiFeature == 0x2202 && (m.wiredID == 0xc09b || m.wirelessID == 0x40a9)
-	if !m.IsMouse || m.identity == "" || (!gpw2 && !gpw3) {
+	if !m.IsMouse || m.identity == "" || m.gpwModeModel() == 0 {
 		return 0, 0, errors.New("未确认鼠标的控制接口")
 	}
 	idx, err := m.feature(0x8100)
@@ -92,9 +129,9 @@ func (m *logitechMouse) prepareGPWControl() {
 	}
 	idx, mode, err := m.gpwControl()
 	if err != nil {
-		if m.dpiFeature == 0x2202 {
+		if !errors.Is(err, errHIDPPFeature) {
 			m.features.DPIReadOnly, m.features.RateReadOnly = true, true
-			m.features.DPIReason = "未确认 GPW3 控制模式，请刷新"
+			m.features.DPIReason = "未确认 GPW 控制模式，请刷新"
 			m.features.RateReason = m.features.DPIReason
 		}
 		return
@@ -106,8 +143,8 @@ func (m *logitechMouse) prepareGPWControl() {
 	m.features.ControlMode = "onboard"
 	m.features.RateReadOnly = true
 	m.features.RateReason = "请切换到主机模式后设置回报率"
-	// GPW3 shares the mode commands, not the GPW2 onboard profile layout.
-	if m.dpiFeature == 0x2202 {
+	// 仅 GPW2 读取格式 4 的板载档位。
+	if m.gpwModeModel() != 0xc094 {
 		m.features.DPIReadOnly = true
 		m.features.DPIReason = "请切换到主机模式后设置 DPI"
 		return

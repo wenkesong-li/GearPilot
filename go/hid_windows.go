@@ -211,6 +211,7 @@ func discoverPeripherals(keyboards bool) ([]device, error) {
 	if keyboards {
 		other.boards = make(map[string][]boardChannel)
 		other.cherry = make(map[string]*cherryGroup)
+		other.thunder = make(map[string]device)
 		other.power = make(map[string]*powerGroup)
 	}
 	if err := attachChannels(devices, &other); err != nil {
@@ -248,6 +249,12 @@ func discoverPeripherals(keyboards bool) ([]device, error) {
 	}
 	if keyboards {
 		result = attachBoards(result, other.boards)
+		for _, d := range result {
+			delete(other.thunder, d.ID)
+		}
+		for _, d := range other.thunder {
+			result = append(result, d)
+		}
 		result = mergeBluetooth(result, windowsBluetoothPower())
 	}
 	return sortDevices(result), nil
@@ -270,6 +277,7 @@ func sortDevices(devices []device) []device {
 }
 
 type vendorGroups struct {
+	thunder  map[string]device
 	boards   map[string][]boardChannel
 	power    map[string]*powerGroup
 	cherry   map[string]*cherryGroup
@@ -328,6 +336,9 @@ func attachChannels(devices map[string]*device, other *vendorGroups) error {
 			if key != ak820Receiver {
 				continue
 			}
+		}
+		if other.thunder != nil {
+			inspectThunderHID(info, &d, path, key, other.thunder)
 		}
 		if _, known := powerModels[key]; known {
 			if other.power != nil {

@@ -454,7 +454,7 @@ func printSupported(w io.Writer) {
 		fmt.Fprintf(w, "  %04X  %s\n", value, displayName(m.Name))
 	}
 	fmt.Fprintln(w, "  共用接收器：1014 / 1018 / 1016；须有效响应确认鼠标型号。\n  电量、当前 DPI 与回报率只读，尚无真机验证。")
-	fmt.Fprintln(w, "\n其他迈从、VGN 蜻蜓、VXE 与 ATK · 实验性支持（蜻蜓 F1 Pro 可改 DPI，其他型号按接口只读）")
+	fmt.Fprintln(w, "\n其他迈从、VGN 蜻蜓、VXE 与 ATK · 实验性支持（蜻蜓 F1 Pro 可改 DPI，VXE R1 SE / SE+ 指定接收器可改 DPI 和回报率）")
 	var list []string
 	for key, p := range extraMice {
 		list = append(list, fmt.Sprintf("  %04X:%04X  %s", key.vid, key.pid, displayName(p.name)))

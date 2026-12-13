@@ -19,6 +19,12 @@ const (
 	apexPower
 	glwPower
 	dareuPower
+	nuphyIOPower
+	thunderMiniPower
+	nearlinkInfo
+	vgnEvision
+	vgnBeiying
+	rainy75Power
 )
 
 type powerModel struct {
@@ -34,9 +40,34 @@ func powerMouse(vendor, name string, p powerProtocol) powerModel {
 	return powerModel{vendor, name, "鼠标", p, false}
 }
 
-// SONiX FF60:0061，输出 20 01。共享接收器仅在确实收到有效电量帧后显示。
 var powerModels = func() map[usbID]powerModel {
-	m := map[usbID]powerModel{}
+	m := map[usbID]powerModel{
+		{0x372e, 0x101b}: powerMouse("thunderobot", "ThundeRobot ML9 Mini 8K", thunderMiniPower),
+		{0x372e, 0x101c}: {"thunderobot", "ThundeRobot ML9 Mini 8K", "鼠标", thunderMiniPower, true},
+	}
+	for key, name := range map[usbID]string{
+		{0x258a, 0x024f}: "VGN V98 Pro V3", {0x258a, 0x027f}: "VGN V98 Pro V3",
+		{0x258a, 0x027b}: "VGN V87 V2", {0x391d, 0x2a01}: "VGN N75 V2", {0x391d, 0x2a02}: "VGN V108",
+	} {
+		m[key] = powerKeyboard("vgn", name, vgnBeiying)
+	}
+	m[usbID{0x36b0, 0x3071}] = powerKeyboard("wobkey", "WOBKEY Rainy75 V2", rainy75Power)
+	m[usbID{0x36b0, 0x3075}] = powerModel{"wobkey", "WOBKEY Rainy75 V2", "键盘", rainy75Power, true}
+	// ML8 网页驱动中的 FF A0:0002 鼠标信息通道。只查询 13h，不写设置。
+	for pid, model := range map[uint16]string{
+		0xff50: "ThundeRobot ML8", 0xff52: "ThundeRobot ML8 4K", 0xff56: "ThundeRobot ML8 4K", 0xff80: "ThundeRobot ML6 Lite",
+		0xff14: "VXE G2 3311 NearLink", 0xff16: "VXE G1 NearLink", 0xff18: "VXE R1 Ultra", 0xff1a: "VXE R1 Ultra", 0xff1c: "VXE R1 Ultra",
+	} {
+		vendor := "thunderobot"
+		if pid < 0xff50 {
+			vendor = "vxe"
+		}
+		mouse := powerMouse(vendor, model, nearlinkInfo)
+		m[usbID{0x363c, pid + 1}] = mouse
+		mouse.wired = true
+		m[usbID{0x363c, pid}] = mouse
+	}
+	// SONiX FF60:0061，输出 20 01。共享接收器仅在确实收到有效电量帧后显示。
 	for _, k := range []struct {
 		vid, pid      uint16
 		vendor, model string
@@ -49,6 +80,15 @@ var powerModels = func() map[usbID]powerModel {
 		{0x342d, 0xe471, "epomaker", "EPOMAKER TIDE 75"},
 		{0x342d, 0xe485, "rk", "RK R75"},
 		{0x342d, 0xe487, "rk", "RK 无线键盘"},
+		{0x342d, 0xe51a, "generic", "NUT65"},
+		{0x342d, 0xe49f, "generic", "Spade65"},
+		{0x342d, 0xea80, "generic", "IO Custom 68"},
+		{0x36b0, 0x30bd, "generic", "Essential75"},
+		{0x36b0, 0x3005, "generic", "Linky87 / RS 8"},
+		{0x55d4, 0x0664, "generic", "W-SOFLE"},
+		{0xfffe, 0x0047, "generic", "Vortex NS75"},
+		{0x362d, 0xd028, "generic", "SKN Qinglong"},
+		{0x362d, 0xd030, "generic", "Lemokey Link 接收器"},
 		{0x342d, 0xe4bc, "redragon", "Redragon K742B"},
 		{0x342d, 0xe4c2, "monsgeek", "MonsGeek M1 V5 VIA"},
 		{0x342d, 0xe4c5, "monsgeek", "MonsGeek M1 V5 VIA"},
@@ -70,6 +110,9 @@ var powerModels = func() map[usbID]powerModel {
 		m[usbID{k.vid, k.pid}] = powerKeyboard(k.vendor, k.model, sonixPower)
 	}
 	m[usbID{0x0c45, 0xfefc}] = powerKeyboard("generic", "SONiX 无线键盘", aulaHubPower)
+	m[usbID{0x19f5, 0xa011}] = powerModel{"nuphy", "NuPhy WH80", "键盘", nuphyIOPower, true}
+	m[usbID{0x19f5, 0x8f01}] = powerKeyboard("nuphy", "NuPhy WH80", nuphyIOPower)
+	m[usbID{0x19f5, 0x2620}] = powerKeyboard("nuphy", "NuPhy Kick75 IO", nuphyIOPower)
 	for _, pid := range []uint16{0xfa09, 0xfb40} {
 		m[usbID{0x3554, pid}] = powerKeyboard("generic", "CompX 无线键盘", compxKeyboard)
 	}

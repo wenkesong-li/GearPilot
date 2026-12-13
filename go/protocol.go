@@ -30,6 +30,7 @@ type reading struct {
 }
 
 type device struct {
+	pairingID   string
 	Board       string
 	configure   func(boardCommand) (boardReply, error)
 	Vendor      string
