@@ -1,4 +1,4 @@
-GearPilot 6.2.0 第三方许可
+GearPilot 6.3.0 第三方许可
 
 Vue
 ============================================================
@@ -1307,9 +1307,37 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 Brand marks used for device identification
 Razer, SteelSeries and Logitech marks from Simple Icons (CC0), https://simpleicons.org/
 MCHOSE mark from https://www.mchose.store/
+lamzu  https://cdn.shopify.com/s/files/1/0581/9675/4466/files/lQLPJxZxXO--npPNAWPNB0qwWkzXOEDu6bACuszgo8CvAA_1866_355.png?v=1656326136&width=400
+wobkey  https://cdn.shopify.com/s/files/1/0665/1484/5931/files/WOBKEY_Fav.png?crop=center&height=32&v=1732525120&width=32
+thunderobot  https://cdn.thunderobot.com/activity_m/qiye/logo.png
+cherry  https://www.cherry.de/assets/img/logo.2b4b1e13.svg
+vgn  https://cdn.shopify.com/s/files/1/0775/4927/3398/files/VGN-logo-W_100x.png?v=1691743984
+vxe  https://www.maxgaming.se/dokument/bibliotek/Image/MaxGaming/Brands/VXE/VXE_upscayl_1x_upscayl-standard-4x.png
+atk  https://cdn.shopify.com/s/files/1/0691/4942/5882/files/flash_logo.png?v=1778741417&width=96
+asus  https://cdn.simpleicons.org/asus
+keychron  https://cdn.shopify.com/s/files/1/0059/0630/1017/files/Keychron-logo_cd411b38-300d-493c-b3ef-918c81b20742.png?crop=center&height=180&v=1695261465&width=180
+aula  https://cdn.shopify.com/s/files/1/0552/2803/9264/files/logo-aula-black.svg?v=1740561417
+ajazz  https://cdn.shopify.com/s/files/1/0554/6678/6869/files/ajazz-favicon_ef10fa94-f10c-4858-876d-16f849f88e06_32x32.png?v=1642039569
+dareu  https://cdn.shopify.com/s/files/1/0271/4524/0646/files/DAREUSHOP_Logo_04_32x32.png?v=1652956794
+nuphy  https://cdn.shopify.com/s/files/1/0767/4622/8017/files/feb7f521553f3a173a841de2dcd4601b.png?crop=center&height=32&v=1687743306&width=32
+rk  https://cdn.shopify.com/s/files/1/0510/7866/0274/files/rkgaming-favicon.png?crop=center&height=32&v=1614911224&width=32
+epomaker  https://cdn.shopify.com/s/files/1/0280/3931/5529/files/epomaker-logo_227757e5-2486-454a-bdc2-483193988970.svg?v=1784258916&width=520
+ikbc  https://static.wixstatic.com/media/511af5_b69f64d7e34a402da1ecf29e9a36b093~mv2.png/v1/fill/w_250,h_100,al_c,q_85,enc_avif,quality_auto/ikbc-logo-199x81.png
+lofree  https://cdn.shopify.com/s/files/1/2779/9046/files/lofree_logo_ae35b970-f320-4d8d-8248-815b460e53d2.png?v=1701681382&width=180
+redragon  https://www.redragonzone.com/faico.png
+msi  https://cdn.simpleicons.org/msi
+akko  https://en.akkogear.com/wp-content/uploads/2020/05/cropped-Akko-logo-1-1-192x192.png
+monsgeek  https://www.monsgeek.com/wp-content/themes/monsgeek/img/logo.svg?v=1
+cidoo  https://cdn.shopify.com/s/files/1/0691/8337/3602/files/cidoo-favicon.png?crop=center&height=32&v=1672235262&width=32
+weikav  https://weikav.com/wp-content/uploads/2024/04/cropped-icon-1-300x300.png
+meletrix  https://cdn.shopify.com/s/files/1/0607/2474/0287/files/Meletrix_logo.png?v=1640434775&width=180
 All trademarks belong to their respective owners. No endorsement is implied.
 
 Device protocol references
+LAMZU Aurora models, HID packet formats and CompX hardware captures
+https://lamzu.net/Config/env-models.json
+https://github.com/OpenMouse-Project/mouse-protocol/tree/main/docs
+https://github.com/OpenMouse-Project/mouse-protocol/tree/main/captures/lamzu-maya
 SteelSeries HID battery queries and USB IDs
 https://github.com/flozz/rivalcfg/tree/189ff05f4022d58b9bac5cf388ad4a4b4892fc7f/rivalcfg/devices
 Rival 650 USB IDs

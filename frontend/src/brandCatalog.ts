@@ -1,3 +1,4 @@
+import lamzuModels from '../../go/lamzu_models.json'
 import atkPowerModels from '../../go/atk_power_models.json'
 import { vendorNames, type Vendor } from './types'
 
@@ -16,6 +17,7 @@ export const brands: Support[] = [
   { vendor: 'ajazz', title: 'AJAZZ', keyboard: 'AK820 Pro 美式布局的 2.4G 接收器 0C45:FDFD 支持板载管理。AK820 MAX、AK980 V2 等匹配接收器可读电量。' },
   { vendor: 'keychron', title: 'Keychron', keyboard: 'K5 Max、Q6 Ultra 8K 的部分固件支持 USB 或 Link 电量查询。其他型号可尝试蓝牙连接。', mouse: 'M1、M2 / mini、M3 / mini、M6、M7 的部分 1K Link 接收器可读电量。' },
   { vendor: 'atk', title: 'ATK', keyboard: 'V75X、A87 Pro、A98 Pro、YOGO 75 Pro。', mouse: 'A9 Air 大师版+ 支持电量查询，匹配的接口可设置 DPI 和回报率。F1、X1、Z1、U2、A9、Y9、ZERO 和部分 8K 接收器可查电量。' },
+  { vendor: 'lamzu', title: 'LAMZU', mouse: '玛雅 Maya、Maya X、Maya M、亚特兰蒂斯 Atlantis、荆棘 Thorn、保罗 Paro、Inca、Tachi、Orcus 等系列。指定 USB 有线和 1K / 4K / 8K 接收器可读电量与充电状态。通过设备和配置校验后，可修改当前档位 DPI 和回报率。可选范围取决于型号和连接方式。' },
   { vendor: 'vgn', title: 'VGN', keyboard: 'N75 Pro、S99、V98 Pro / V2、VXE75 / V2 有线与无线版。V98 Pro V3、V87 V2、N75 V2、V108 接收器。', mouse: '蜻蜓 F1 Pro 支持切档和自定义 DPI。F2 Master+ 可读 DPI 和回报率，F2 Ultra+ 可查电量。蜻蜓 3、King 等部分型号可读电量。' },
   { vendor: 'vxe', title: 'VXE', keyboard: 'V75X、V87 / V87 RGB，按产品名和接口识别。', mouse: 'G1 / G2 3311 NearLink、R1 Ultra 实验性电量读取。R1 SE、R1 SE+ 指定 2.4G 接收器可调 DPI 和回报率。R1、R1 Pro / Pro Max、MAD R、R1 NK、R1SE+ Silent 和 V3 NK 等部分型号可读电量。' },
   { vendor: 'steelseries', title: 'SteelSeries', keyboard: 'Apex Pro Mini Wireless 和 Apex Pro TKL Wireless。仅在接收器提供电量报告时显示。', mouse: 'Aerox、Prime 和 Rival 部分型号可读电量和充电状态。' },
@@ -44,6 +46,15 @@ export function findBrands(filter: Filter, query: string) {
   const matches = filter === 'keyboard' || !search ? [] : Object.entries(atkPowerModels)
     .filter(([pid, name]) => normalize(name).includes(search) || search === pid || search === '373b:' + pid)
     .map(([, name]) => name)
+  if (filter !== 'keyboard' && search && search !== 'lamzu') {
+    for (const model of lamzuModels) {
+      const ids = [...(model.wired ?? []), ...(model.receivers ?? [])]
+      const name = 'LAMZU ' + model.name
+      if (normalize(name).includes(search) || ids.some(id => id === search || id.slice(5) === search)) {
+        matches.push(name)
+      }
+    }
+  }
   return brands.map(b => {
     const models = [...new Set(matches.filter(name => name.toLowerCase().startsWith(b.vendor + ' ')))]
     if (!models.length || search === b.vendor) return b

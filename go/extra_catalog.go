@@ -19,6 +19,7 @@ const (
 	vgnExtreme
 	vgnKing
 	atkNano
+	lamzuAurora
 )
 
 type usbMouseProfile struct {
@@ -145,5 +146,14 @@ func buildMouseProfiles() map[usbID]usbMouseProfile {
 	add(compX, "ATK 共用 8K 接收器", 0x373b, 0, 0x101b)
 	add(compX, "ATK 共用 8K 接收器", 0x373b, 0, 0x111a)
 	add(compX, "ATK 共用 8K NANO 接收器", 0x373b, 0, 0x11fe)
+	for key, model := range lamzuMice {
+		if model.protocol == compXSplit {
+			continue // Shared 25A7 IDs require the HID product string.
+		}
+		if _, exists := profiles[key]; exists {
+			panic("重复的鼠标 USB 标识")
+		}
+		profiles[key] = model
+	}
 	return profiles
 }

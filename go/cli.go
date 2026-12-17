@@ -142,7 +142,7 @@ ID 可从 -details 输出复制；只匹配完整 ID，不按型号或编号猜�
 设置后读取实际值核对；当前值已相同时跳过写入。
 每次设置一种参数；实际 DPI 范围与回报率档位以型号详情为准。
 
-支持 Windows 10 / 11 x64，覆盖雷蛇、罗技、迈从、VGN 蜻蜓、VXE、ATK 和赛睿的部分鼠标与接收器。
+支持 Windows 10 / 11 x64，覆盖雷蛇、罗技、迈从、VGN 蜻蜓、VXE、ATK、兰族 LAMZU 和赛睿的部分鼠标与接收器。
 罗技通过 HID++ 动态探测电量、DPI、回报率；部分型号或连接方式只提供部分功能。
 GPW2 板载模式支持切换现有 DPI 档位，自定义 DPI 需在桌面版切换到主机模式。
 蜻蜓 F1 Pro 可切换 DPI，未保存的数值会修改当前档位。GPW5、迈从 A7 Pro 与 VGN 蜻蜓 F2 Master+ 提供实验性读取。只读型号无法修改参数。
@@ -457,7 +457,19 @@ func printSupported(w io.Writer) {
 	fmt.Fprintln(w, "\n其他迈从、VGN 蜻蜓、VXE 与 ATK · 实验性支持（蜻蜓 F1 Pro 可改 DPI，VXE R1 SE / SE+ 指定接收器可改 DPI 和回报率）")
 	var list []string
 	for key, p := range extraMice {
+		if p.vendor == "lamzu" {
+			continue
+		}
 		list = append(list, fmt.Sprintf("  %04X:%04X  %s", key.vid, key.pid, displayName(p.name)))
+	}
+	sort.Strings(list)
+	for _, line := range list {
+		fmt.Fprintln(w, line)
+	}
+	fmt.Fprintln(w, "\n兰族 LAMZU · 校验通过后可修改当前档位 DPI 和回报率（实验性）")
+	list = nil
+	for key, p := range lamzuMice {
+		list = append(list, fmt.Sprintf("  %04X:%04X  %s", key.vid, key.pid, p.name))
 	}
 	sort.Strings(list)
 	for _, line := range list {

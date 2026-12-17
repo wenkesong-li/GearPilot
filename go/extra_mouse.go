@@ -59,7 +59,9 @@ func readExtraMouse(id string, key usbID, profile usbMouseProfile, read reportRe
 	s.capabilities = mouseFeatures{Battery: true, DPIReadOnly: true, RateReadOnly: true, DPIReason: reason, RateReason: reason,
 		Notes: []string{"实验性只读支持，休眠时可能无法取得读数"}}
 	var err error
-	if profile.protocol == compX && newCompXReceiver(key) {
+	if profile.vendor == "lamzu" {
+		s.battery, err = lamzuBattery(read, profile.protocol, key)
+	} else if profile.protocol == compX && newCompXReceiver(key) {
 		state, e := r1Query(read, 3, 0, 0)
 		if e == nil && state[0] == 0 {
 			return extraIdentification(id, key, profile, "接收器已连接，请唤醒鼠标后刷新。", true)
@@ -89,11 +91,17 @@ func readExtraMouse(id string, key usbID, profile usbMouseProfile, read reportRe
 			s.configResult(s.readF2(read))
 		}
 	}
+	if err == nil && profile.vendor == "lamzu" && profile.receiver && s.battery.Percent == 0 {
+		return extraIdentification(id, key, profile, "接收器已连接，请唤醒鼠标后刷新。", true)
+	}
 	if err != nil {
 		return extraIdentification(id, key, profile, "未取得有效的鼠标响应，请唤醒设备后刷新。"+err.Error(), true)
 	}
 	d := extraIdentification(id, key, profile, "", false)
 	d.Info.Kind, d.Info.Battery, d.Caps, d.Backend = "鼠标", true, nil, s
+	if profile.vendor == "lamzu" {
+		d.Backend = newLamzuMouse(key, *s, read)
+	}
 	return d
 }
 
@@ -215,6 +223,7 @@ type reportSpec struct {
 
 var mouseReports = map[mouseProtocol]reportSpec{
 	mchoseClassic: {0xff01, 1, 21, 0x11, 0x11, true},
+	lamzuAurora:   {0xffff, 0, 65, 0, 0, true},
 	mchoseA5:      {0xffff, 0, 65, 0, 0, true},
 	mchoseG3:      {0xff01, 0x10, 65, 0, 0, false},
 	mchoseV3Info:  {0xff01, 1, 64, 0x4d, 0x4d, false},

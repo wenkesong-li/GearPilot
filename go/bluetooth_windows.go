@@ -85,6 +85,8 @@ func bluetoothVendor(name string) string {
 		return "mchose"
 	case "rog", "asus":
 		return "asus"
+	case "lamzu", "兰族":
+		return "lamzu"
 	case "wobkey", "keychron", "nuphy", "razer", "atk", "rk", "epomaker", "steelseries", "lofree", "ikbc", "akko", "dareu", "msi", "redragon", "monsgeek", "cidoo", "weikav", "meletrix", "vgn", "vxe":
 		return first
 	}

@@ -21,8 +21,8 @@ export function validateDPIInput(d: MouseDevice, xText: string, yText: string, l
   const x = integer(xText), y = linked || !c.separateAxes ? x : integer(yText)
   if (x === null || y === null) return { value: null, error: '请输入完整的正整数 DPI。' }
   if (!inDPIRanges(x, c.dpiRanges)) return { value: null, error: c.controlMode === 'onboard' ? '自定义 DPI 请切换到主机模式' : 'DPI 不在设备允许的范围内，或不符合步长。' }
-  // R1 SE 系列两轴共用同一组步长。其他设备可能单独报告 Y 轴范围，由后端按实测能力校验。
-  if ((d.vendor === 'vxe' || d.vendor === 'atk') && !inDPIRanges(y, c.dpiRanges)) return { value: null, error: 'Y 轴 DPI 不在设备允许的范围内，或不符合步长。' }
+  // R1 SE、ATK 和 LAMZU 两轴共用同一组步长。其他设备可能单独报告 Y 轴范围，由后端按实测能力校验。
+  if ((d.vendor === 'vxe' || d.vendor === 'atk' || d.vendor === 'lamzu') && !inDPIRanges(y, c.dpiRanges)) return { value: null, error: 'Y 轴 DPI 不在设备允许的范围内，或不符合步长。' }
   return { value: { x, y }, error: '' }
 }
 export function validateRateInput(d: MouseDevice, rate: number | null): Validation<number> {
@@ -41,7 +41,7 @@ export function batteryDisplay(b: MouseDevice['battery']): { value: string; unit
 }
 export function shortName(d: MouseDevice): string {
   if (d.kind === 'keyboard') return d.name.replace(/^(CHERRY|Logitech|Logi|Razer|MCHOSE|罗技|雷蛇|迈从|赛睿) /i, '').replace(/ Wireless$/, '')
-  return d.name.replace(/^(Razer |Logitech |Logi |MCHOSE |SteelSeries |VGN |VXE |ATK |赛睿\s*|雷蛇\s*|罗技\s*|迈从\s*)/i, '')
+  return d.name.replace(/^(Razer |Logitech |Logi |MCHOSE |SteelSeries |LAMZU |兰族\s*|VGN |VXE |ATK |赛睿\s*|雷蛇\s*|罗技\s*|迈从\s*)/i, '')
 }
 export function statusLabel(d: MouseDevice): string {
   return d.status === 'online' ? '已连接' : d.status === 'identified' ? '仅识别' : '暂不可用'

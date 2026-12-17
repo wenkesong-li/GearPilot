@@ -79,6 +79,8 @@ func extraProductVendor(vid uint16, name string) string {
 		prefixes = []string{"deathadder", "viper", "basilisk", "cobra", "naga", "orochi", "mamba", "lancehead", "atheris", "pro click", "boomslang", "taipan", "diamondback"}
 	case "mchose":
 		prefixes = []string{"a5", "a7", "a9", "g3", "g7", "l7", "m7", "k5", "k7 ", "r7", "v7"}
+	case "lamzu":
+		prefixes = []string{"maya", "atlantis", "tachi", "inca", "thorn", "paro", "orcus", "mini", "lx11", "dm198"}
 	case "vgn":
 		prefixes = []string{"dragonfly", "f1", "f2", "falcon", "蜻蜓"}
 	case "vxe":
@@ -103,8 +105,9 @@ func extraMatches(h syscall.Handle, key usbID) bool {
 	if r == 0 || key != (usbID{a.Vendor, a.Product}) {
 		return false
 	}
-	if key == (usbID{0x25a7, 0xfa7c}) {
-		return hidString(h, getManufacturer) == "Compx" && hidProductName(h) == "VGN F1"
+	if key.vid == 0x25a7 && lamzuMice[key].protocol == compXSplit {
+		product := hidProductName(h)
+		return lamzuOG(key, product) || (key.pid == 0xfa7c && product == "VGN F1" && hidString(h, getManufacturer) == "Compx")
 	}
 	if key.vid == 0x0bda {
 		return realtekMouse(hidProductName(h)) != ""
@@ -142,7 +145,7 @@ func extraCaps(h syscall.Handle) (uintptr, hidCaps, error) {
 
 func extraLayout(protocol mouseProtocol, caps hidCaps, has func(uintptr, byte) bool) (ok, longFeature bool) {
 	spec, known := mouseReports[protocol]
-	if !known || caps.UsagePage != spec.page || (spec.usage != 0 && caps.Usage != spec.usage) {
+	if !known || caps.UsagePage != spec.page || ((spec.usage != 0 || protocol == lamzuAurora) && caps.Usage != spec.usage) {
 		return false, false
 	}
 	if spec.feature {
@@ -188,6 +191,9 @@ func inspectExtraHID(info uintptr, d *deviceInfoData, path string, key usbID, gr
 	name := hidProductName(h)
 	vendor := extraProductVendor(key.vid, name)
 	profile, known := extraMice[key]
+	if lamzuOG(key, name) {
+		profile, known = lamzuMice[key], true
+	}
 	if key.vid == 0x3554 {
 		manufacturer := hidString(h, getManufacturer)
 		if ml6, ok := thunderML6(key, name, manufacturer); ok {
@@ -209,7 +215,7 @@ func inspectExtraHID(info uintptr, d *deviceInfoData, path string, key usbID, gr
 		profile.protocol, profile.name = atkNano, "ATK X1 V2"
 	}
 	id := usbPhysicalID(info, d, path, key.vid, key.pid)
-	if profile.protocol == compXSplit && !strings.HasPrefix(id, "usb\\vid_25a7&pid_fa7c\\") {
+	if profile.protocol == compXSplit && !strings.HasPrefix(id, fmt.Sprintf("usb\\vid_25a7&pid_%04x\\", key.pid)) {
 		return
 	}
 	g := groups[id]
@@ -232,6 +238,7 @@ func inspectExtraHID(info uintptr, d *deviceInfoData, path string, key usbID, gr
 // Windows 的 Feature 缓冲区可能被 M HUB 同时使用。仅发已知的查询并拒绝回显。
 func readExtraFeature(h syscall.Handle, protocol mouseProtocol, q []byte, match func([]byte) bool) ([]byte, error) {
 	if !((protocol == mchoseClassic && (bytes.Equal(q, classicRequest(false)) || bytes.Equal(q, classicRequest(true)))) ||
+		(protocol == lamzuAurora && validLamzuQuery(q)) ||
 		(protocol == mchoseA5 && bytes.Equal(q, batteryQuery(mchoseA5)))) {
 		return nil, errUnsupported
 	}
@@ -282,7 +289,7 @@ func (g *extraGroup) probe() device {
 			syscall.CloseHandle(h)
 		}
 	}()
-	if !extraMatches(h, g.key) {
+	if !extraMatches(h, g.key) || (protocol == compXSplit && !g.matchesSplitBrand(h)) {
 		return unavailable("设备已更换，请重新扫描", true)
 	}
 	prep, caps, e := extraCaps(h)
@@ -316,6 +323,12 @@ func (g *extraGroup) probe() device {
 		if spec.feature {
 			return readExtraFeature(h, protocol, q, match)
 		}
+		if g.profile.vendor == "lamzu" && lamzuCompXQuery(q) {
+			if protocol != compX || !g.matchesLamzu(h) {
+				return nil, errUnsupported
+			}
+			return exchangeHIDReport(h, q, spec.size, match, 450*time.Millisecond, nil)
+		}
 		if !validExtraQuery(protocol, q) && !(protocol == compX && newCompXReceiver(g.key) && bytes.Equal(q, r1Packet(3, 0, 0, nil))) {
 			return nil, errUnsupported
 		}
@@ -331,6 +344,10 @@ func (g *extraGroup) probe() device {
 		return b, err
 	}
 	d := readExtraMouse(g.id, g.key, g.profile, read, long)
+	if m, ok := d.Backend.(*lamzuMouse); ok {
+		retained = g.retainLamzu(h, m)
+		return d
+	}
 	if protocol != compX || !isF1Pro(g.key) || g.profile.vendor != "vgn" {
 		return d
 	}
@@ -422,9 +439,13 @@ func splitInput(prep uintptr, caps hidCaps) bool {
 	return ok && e == nil
 }
 
-// 25A7:FA7C 还用于其他品牌。只有同一物理 F1 上的唯一一对集合才能收发。
+func (g *extraGroup) matchesSplitBrand(h syscall.Handle) bool {
+	return (g.profile.vendor == "lamzu") == lamzuOG(g.key, hidProductName(h))
+}
+
+// 25A7:FA7B / FA7C 还用于其他品牌。只有同一物理设备上的唯一一对集合才能收发。
 func (g *extraGroup) readSplit(tx syscall.Handle, q []byte, match func([]byte) bool) ([]byte, error) {
-	if len(g.inputs) != 1 || g.inputs[0] == g.paths[0] || !validExtraQuery(compXSplit, q) {
+	if len(g.inputs) != 1 || g.inputs[0] == g.paths[0] || !(validExtraQuery(compXSplit, q) || (g.profile.vendor == "lamzu" && lamzuCompXQuery(q))) {
 		return nil, errUnsupported
 	}
 	p, err := syscall.UTF16PtrFromString(g.inputs[0])
@@ -433,10 +454,10 @@ func (g *extraGroup) readSplit(tx syscall.Handle, q []byte, match func([]byte) b
 	}
 	rx, err := syscall.CreateFile(p, syscall.GENERIC_READ, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE, nil, syscall.OPEN_EXISTING, syscall.FILE_FLAG_OVERLAPPED, 0)
 	if err != nil {
-		return nil, windowsError("打开蜻蜓 F1 输入通道", err)
+		return nil, windowsError("打开鼠标输入通道", err)
 	}
 	defer syscall.CloseHandle(rx)
-	if !extraMatches(rx, g.key) {
+	if !extraMatches(rx, g.key) || !g.matchesSplitBrand(rx) {
 		return nil, errUnsupported
 	}
 	prep, caps, err := extraCaps(rx)
@@ -449,7 +470,7 @@ func (g *extraGroup) readSplit(tx syscall.Handle, q []byte, match func([]byte) b
 	}
 	return readHIDResponse(rx, 17, match, 450*time.Millisecond, nil, func(time.Time) error {
 		if r, _, e := setFeature.Call(uintptr(tx), uintptr(unsafe.Pointer(&q[0])), uintptr(len(q))); r == 0 {
-			return windowsError("查询蜻蜓 F1 电量", e)
+			return windowsError("查询鼠标电量", e)
 		}
 		return nil
 	})
